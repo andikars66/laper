@@ -1,0 +1,490 @@
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  AlertCircle,
+  Eye,
+  ImagePlus,
+  Sparkles,
+  Camera,
+} from 'lucide-react';
+import type { BulkPhotoItem } from '../types';
+import { destination } from '../locationSearch';
+import { getIndonesianDayName } from '../spatial';
+import { URAIAN_PRESETS, URAIAN_VARIATION_GROUPS } from '../perjadinTypes';
+import { DateTimeField, LocationField, type LocationOption } from './ReportFields';
+import { PortalPopover } from './PortalPopover';
+
+export type DrawerTab = 'Foto' | 'Laporan A4' | 'Detail Lanjutan';
+
+interface CompactUraianCellProps {
+  item: BulkPhotoItem;
+  rowIndex: number;
+  invalid: boolean;
+  describedBy?: string;
+  onFocusRow: () => void;
+  onUpdateUraian: (text: string, presetNotice?: string) => void;
+  onVerticalKey: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void;
+}
+
+function CompactUraianCell({
+  item,
+  rowIndex,
+  invalid,
+  describedBy,
+  onFocusRow,
+  onUpdateUraian,
+  onVerticalKey,
+}: CompactUraianCellProps) {
+  const [focused, setFocused] = useState(false);
+  const [presetOpen, setPresetOpen] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const presetBtnRef = useRef<HTMLButtonElement>(null);
+  const value = item.uraianKegiatan || '';
+
+  const matchedPreset = URAIAN_PRESETS.find((p) => p.text === value);
+
+  useLayoutEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    if (focused) {
+      el.style.height = 'auto';
+      const targetHeight = Math.min(240, Math.max(92, el.scrollHeight + 4));
+      el.style.height = `${targetHeight}px`;
+    } else {
+      el.style.height = '';
+    }
+  }, [focused, value]);
+
+  const applyPreset = (text: string, label: string) => {
+    onUpdateUraian(text, label);
+    setPresetOpen(false);
+    textareaRef.current?.focus();
+  };
+
+  return (
+    <div className={`uraian-cell ${focused ? 'is-expanded' : ''}`}>
+      <div className="uraian-cell-top">
+        <span className="uraian-cell-badge">
+          {matchedPreset
+            ? matchedPreset.label
+            : value.trim()
+              ? 'Uraian kustom'
+              : 'Belum diisi'}
+        </span>
+        <button
+          ref={presetBtnRef}
+          type="button"
+          className="btn-preset-inline"
+          aria-expanded={presetOpen}
+          aria-haspopup="menu"
+          aria-label={`Pilih preset uraian untuk ${item.fileName}`}
+          onClick={() => {
+            onFocusRow();
+            setPresetOpen((prev) => !prev);
+          }}
+        >
+          <Sparkles size={13} aria-hidden="true" />
+          <span>Preset</span>
+        </button>
+      </div>
+
+      <textarea
+        ref={textareaRef}
+        rows={2}
+        className="uraian-textarea"
+        data-table-input={`uraian-${rowIndex}`}
+        aria-label={`Uraian kegiatan ${item.fileName}`}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
+        placeholder="Ketik uraian kegiatan atau pilih Preset…"
+        value={value}
+        onFocus={() => {
+          onFocusRow();
+          setFocused(true);
+        }}
+        onBlur={() => setFocused(false)}
+        onChange={(e) => onUpdateUraian(e.target.value)}
+        onKeyDown={onVerticalKey}
+      />
+
+      <PortalPopover
+        open={presetOpen}
+        anchorRef={presetBtnRef}
+        onClose={() => setPresetOpen(false)}
+        align="end"
+        minWidth={310}
+        maxWidth={370}
+        className="preset-popover"
+        role="menu"
+        ariaLabel="Pilih preset uraian kegiatan"
+      >
+        <div className="preset-popover-scroll">
+          <div className="preset-group-heading">Variasi Otomatis (Pilih Acak)</div>
+          {URAIAN_VARIATION_GROUPS.map((g) => (
+            <button
+              key={g.id}
+              type="button"
+              role="menuitem"
+              className="preset-menu-item"
+              onClick={() => {
+                const chosen = g.variations[Math.floor(Math.random() * g.variations.length)];
+                applyPreset(chosen, `Uraian diisi variasi "${g.label}".`);
+              }}
+            >
+              {g.label}
+            </button>
+          ))}
+
+          <div className="preset-group-heading">Pengawasan Lapangan</div>
+          {URAIAN_PRESETS.filter((p) => p.category === 'pengawasan').map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              role="menuitem"
+              className={`preset-menu-item ${value === p.text ? 'is-selected' : ''}`}
+              onClick={() => applyPreset(p.text, `Uraian diisi "${p.label}".`)}
+            >
+              {p.label}
+            </button>
+          ))}
+
+          <div className="preset-group-heading">Pendataan Lapangan</div>
+          {URAIAN_PRESETS.filter((p) => p.category === 'pendataan').map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              role="menuitem"
+              className={`preset-menu-item ${value === p.text ? 'is-selected' : ''}`}
+              onClick={() => applyPreset(p.text, `Uraian diisi "${p.label}".`)}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+      </PortalPopover>
+    </div>
+  );
+}
+
+interface VisitSpreadsheetProps {
+  rows: BulkPhotoItem[];
+  activeId: string;
+  selected: string[];
+  busy: boolean;
+  showValidation: boolean;
+  locationOptions: LocationOption[];
+  getMissingReason: (item: BulkPhotoItem) => string;
+  onToggleSelect: (id: string, checked: boolean) => void;
+  onToggleSelectAll: (checked: boolean) => void;
+  onFocusRow: (id: string) => void;
+  onOpenDrawer: (id: string, tab: DrawerTab, triggerEl?: HTMLElement | null) => void;
+  onChooseReplacement: (id: string) => void;
+  onUpdateItem: (id: string, patch: Partial<BulkPhotoItem>, resolve?: boolean) => void;
+  onPresetNotice: (msg: string) => void;
+}
+
+export function VisitSpreadsheet({
+  rows,
+  activeId,
+  selected,
+  busy,
+  showValidation,
+  locationOptions,
+  getMissingReason,
+  onToggleSelect,
+  onToggleSelectAll,
+  onFocusRow,
+  onOpenDrawer,
+  onChooseReplacement,
+  onUpdateItem,
+  onPresetNotice,
+}: VisitSpreadsheetProps) {
+  const prevReadyMapRef = useRef<Record<string, boolean>>({});
+  const [pulsingIds, setPulsingIds] = useState<Record<string, boolean>>({});
+
+  // Detect incomplete -> ready transitions for Row Completion Pulse
+  useEffect(() => {
+    const nextMap: Record<string, boolean> = {};
+    const newlyReady: string[] = [];
+
+    rows.forEach((row) => {
+      const ready = !getMissingReason(row);
+      nextMap[row.id] = ready;
+      if (ready && prevReadyMapRef.current[row.id] === false) {
+        newlyReady.push(row.id);
+      }
+    });
+
+    prevReadyMapRef.current = nextMap;
+
+    if (newlyReady.length > 0) {
+      setPulsingIds((prev) => {
+        const updated = { ...prev };
+        newlyReady.forEach((id) => {
+          updated[id] = true;
+        });
+        return updated;
+      });
+
+      const timer = window.setTimeout(() => {
+        setPulsingIds((prev) => {
+          const updated = { ...prev };
+          newlyReady.forEach((id) => {
+            delete updated[id];
+          });
+          return updated;
+        });
+      }, 900);
+
+      return () => window.clearTimeout(timer);
+    }
+  }, [rows, getMissingReason]);
+
+  const handleVerticalJump = (
+    e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>,
+    rowIndex: number,
+    col: 'date' | 'location' | 'uraian'
+  ) => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const nextRow = e.key === 'ArrowDown' ? rowIndex + 1 : rowIndex - 1;
+    if (nextRow < 0 || nextRow >= rows.length) return;
+    const target = document.querySelector<HTMLElement>(`[data-table-input="${col}-${nextRow}"]`);
+    if (target) {
+      e.preventDefault();
+      target.focus();
+    }
+  };
+
+  const allSelected = rows.length > 0 && rows.every((r) => selected.includes(r.id));
+  const someSelected = selected.length > 0 && !allSelected;
+
+  return (
+    <section className="spreadsheet-card" aria-label="Daftar kunjungan laporan">
+      <div className="spreadsheet-scroll">
+        <table className="visit-table">
+          <thead>
+            <tr>
+              <th className="col-check" scope="col">
+                <input
+                  type="checkbox"
+                  aria-label="Pilih semua kunjungan"
+                  checked={allSelected}
+                  ref={(el) => {
+                    if (el) el.indeterminate = someSelected;
+                  }}
+                  onChange={(e) => onToggleSelectAll(e.target.checked)}
+                />
+              </th>
+              <th className="col-doc" scope="col">Dokumentasi</th>
+              <th className="col-date" scope="col">Tanggal / hari</th>
+              <th className="col-location" scope="col">Lokasi</th>
+              <th className="col-uraian" scope="col">Uraian kegiatan</th>
+              <th className="col-status" scope="col">Status &amp; Pratinjau</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {rows.map((x, rowIndex) => {
+              const resolvedLabel =
+                x.resolvedTarget && x.resolvedTarget.level !== 'none'
+                  ? x.resolvedTarget.displayLabel
+                  : undefined;
+              const missingReason = getMissingReason(x);
+              const isReady = !missingReason;
+              const isSelected = selected.includes(x.id);
+              const isActive = activeId === x.id;
+              const isPulsing = Boolean(pulsingIds[x.id]);
+
+              const dateMissing = !x.dateStr?.trim();
+              const locMissing =
+                (x.stampEnabled !== false && (!x.regionInfo || !x.coordStr)) ||
+                !destination(x).trim();
+              const uraianMissing = !x.uraianKegiatan?.trim();
+              const missingId = `row-missing-${x.id}`;
+
+              return (
+                <tr
+                  key={x.id}
+                  data-row-id={x.id}
+                  className={`visit-row ${isActive ? 'is-active' : ''} ${isSelected ? 'is-checked' : ''} ${isPulsing ? 'is-just-ready' : ''}`}
+                >
+                  {/* 1. Checkbox */}
+                  <td className="col-check">
+                    <input
+                      type="checkbox"
+                      aria-label={`Pilih ${x.fileName}`}
+                      checked={isSelected}
+                      onChange={(e) => onToggleSelect(x.id, e.target.checked)}
+                    />
+                  </td>
+
+                  {/* 2. Dokumentasi (Thumbnail-only photo picker + file identity) */}
+                  <td className="col-doc">
+                    <div className="doc-cell">
+                      <button
+                        type="button"
+                        data-table-input={`photo-${rowIndex}`}
+                        className={`thumb-trigger ${x.photoMissing ? 'is-missing' : ''}`}
+                        aria-label={`${x.photoMissing ? 'Tambah' : 'Ganti'} foto ${x.fileName}`}
+                        title={x.photoMissing ? 'Klik untuk menambah foto' : 'Klik untuk mengganti foto'}
+                        disabled={busy}
+                        onClick={() => {
+                          onFocusRow(x.id);
+                          onChooseReplacement(x.id);
+                        }}
+                      >
+                        {x.thumbUrl ? (
+                          <>
+                            <img src={x.thumbUrl} alt="" />
+                            <span className="thumb-hover-badge" aria-hidden="true">
+                              <Camera size={14} />
+                            </span>
+                          </>
+                        ) : (
+                          <span className="thumb-empty">
+                            <ImagePlus size={16} aria-hidden="true" />
+                            <span>Tambah foto</span>
+                          </span>
+                        )}
+                      </button>
+
+                      <div className="doc-meta">
+                        <span className="doc-filename" title={x.fileName}>
+                          {x.fileName}
+                        </span>
+                        <div className="doc-badges">
+                          {x.stampEnabled === false && (
+                            <span className="meta-chip">Foto asli</span>
+                          )}
+                          {x.photoMissing && (
+                            <span className="meta-chip is-warn">Draf tanpa foto</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+
+                  {/* 3. Tanggal / Hari */}
+                  <td className="col-date">
+                    <div className="mobile-field-label" aria-hidden="true">Tanggal &amp; Hari</div>
+                    <div className="date-cell-stack">
+                      <DateTimeField
+                        hideLabel
+                        kind="date"
+                        label={`Tanggal kunjungan ${x.fileName}`}
+                        value={x.dateStr}
+                        dataTableInput={`date-${rowIndex}`}
+                        invalid={showValidation && dateMissing}
+                        describedBy={showValidation && dateMissing ? missingId : undefined}
+                        onFocus={() => onFocusRow(x.id)}
+                        onChange={(v) =>
+                          onUpdateItem(x.id, { dateStr: v, dayStr: getIndonesianDayName(v) })
+                        }
+                        onInputKeyDown={(e) => handleVerticalJump(e, rowIndex, 'date')}
+                      />
+                      <span className="day-pill">
+                        {x.dayStr || getIndonesianDayName(x.dateStr) || '—'}
+                      </span>
+                    </div>
+                  </td>
+
+                  {/* 4. Lokasi */}
+                  <td className="col-location">
+                    <div className="mobile-field-label" aria-hidden="true">Lokasi</div>
+                    <LocationField
+                      hideLabel
+                      label={`Lokasi kunjungan ${x.fileName}`}
+                      value={x.locationInput}
+                      resolvedLabel={resolvedLabel}
+                      options={locationOptions}
+                      placeholder={
+                        x.stampEnabled === false
+                          ? destination(x) || 'Cari lokasi atau tujuan…'
+                          : 'Cari desa, kec, atau SLS…'
+                      }
+                      dataTableInput={`location-${rowIndex}`}
+                      invalid={showValidation && locMissing}
+                      describedBy={showValidation && locMissing ? missingId : undefined}
+                      onFocus={() => onFocusRow(x.id)}
+                      onChange={(v) => onUpdateItem(x.id, { locationInput: v }, true)}
+                      onInputKeyDown={(e) => handleVerticalJump(e, rowIndex, 'location')}
+                    />
+                    {x.locationInput.trim() && !resolvedLabel && x.stampEnabled !== false && (
+                      <span className="cell-inline-warn">Pilih wilayah dari daftar</span>
+                    )}
+                  </td>
+
+                  {/* 5. Uraian Kegiatan (Compact Auto-Expand + In-cell Preset) */}
+                  <td className="col-uraian">
+                    <div className="mobile-field-label" aria-hidden="true">Uraian kegiatan</div>
+                    <CompactUraianCell
+                      item={x}
+                      rowIndex={rowIndex}
+                      invalid={showValidation && uraianMissing}
+                      describedBy={showValidation && uraianMissing ? missingId : undefined}
+                      onFocusRow={() => onFocusRow(x.id)}
+                      onUpdateUraian={(text, notice) => {
+                        onUpdateItem(x.id, { uraianKegiatan: text });
+                        if (notice) onPresetNotice(notice);
+                      }}
+                      onVerticalKey={(e) => handleVerticalJump(e, rowIndex, 'uraian')}
+                    />
+                  </td>
+
+                  {/* 6. Status & Pratinjau */}
+                  <td className="col-status">
+                    <div className="status-actions-stack">
+                      {isReady ? (
+                        <span className={`status-pill is-ready ${isPulsing ? 'pulse-check' : ''}`}>
+                          <CheckCircle2 size={14} aria-hidden="true" />
+                          <span>Siap</span>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          id={missingId}
+                          className="status-pill is-pending"
+                          title={missingReason}
+                          onClick={(e) => {
+                            const isAdvanced =
+                              missingReason.includes('Waktu') ||
+                              missingReason.includes('Tujuan');
+                            onOpenDrawer(
+                              x.id,
+                              isAdvanced ? 'Detail Lanjutan' : 'Detail Lanjutan',
+                              e.currentTarget
+                            );
+                          }}
+                        >
+                          <AlertCircle size={14} aria-hidden="true" />
+                          <span>Lengkapi</span>
+                        </button>
+                      )}
+
+                      {!isReady && (
+                        <span className="status-reason-hint" id={!showValidation ? undefined : `${missingId}-hint`}>
+                          {missingReason}
+                        </span>
+                      )}
+
+                      <button
+                        type="button"
+                        className="btn-row-preview"
+                        aria-label={`Buka pratinjau dan detail ${x.fileName}`}
+                        onClick={(e) => onOpenDrawer(x.id, 'Foto', e.currentTarget)}
+                      >
+                        <Eye size={15} aria-hidden="true" />
+                        <span>Pratinjau</span>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}

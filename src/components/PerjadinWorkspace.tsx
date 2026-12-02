@@ -1,81 +1,1208 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Plus,
+  FileSpreadsheet,
+  Download,
+  ChevronDown,
+  FolderArchive,
+  Printer,
+  PanelRightOpen,
+  Trash2,
+  X,
+  CheckCircle2,
+  ArrowUpRight,
+  Sparkles,
+  Loader2,
+} from 'lucide-react';
 import { useNotice } from '../useNotice';
+import { useTheme } from '../useTheme';
 import { printReports } from '../printReports';
 import { destination } from '../locationSearch';
-import React, { useEffect, useRef, useState } from 'react';
 import type { BulkPhotoItem, StampConfig } from '../types';
 import { STAMP_STYLES, STAMP_THEME_PRESETS } from '../types';
 import { PhotostampSettingsModal } from './PhotostampSettingsModal';
-import { loadSavedPerjadinProfile, savePerjadinProfile, formatFormalIndonesianDate, URAIAN_PRESETS, URAIAN_VARIATION_GROUPS, type PerjadinReportItem } from '../perjadinTypes';
+import {
+  loadSavedPerjadinProfile,
+  savePerjadinProfile,
+  formatFormalIndonesianDate,
+  URAIAN_PRESETS,
+  URAIAN_VARIATION_GROUPS,
+  type PerjadinReportItem,
+} from '../perjadinTypes';
 import { generateBulkCombinedPerjadinDocx, generateBulkZipPerjadinDocx } from '../perjadinDocx';
 import { renderStampedCanvas } from '../canvasStamper';
 import { getIndonesianDayName } from '../spatial';
-import { PerjadinA4Preview } from './PerjadinA4Preview';
-import { DateTimeField, DayField, LocationField, type LocationOption } from './ReportFields';
-import { Settings } from 'lucide-react';
-interface Props {
- onReplacePhoto: (id:string,file:File)=>Promise<void>;
- onRemovePhotos: (ids: string[]) => void; locationOptions: LocationOption[];
- bulkItems: BulkPhotoItem[]; globalStampConfig: StampConfig;
- onUpdateGlobalStampConfig?: (patch: Partial<StampConfig>) => void;
- onAddPhotos: (files: FileList | File[], stampEnabled?: boolean, previewId?: string, appendOnly?: boolean) => Promise<void>;
- onUpdateBulkItem?: (id: string, patch: Partial<BulkPhotoItem>, resolve?: boolean) => void;
- onImportSpreadsheet?: (file: File) => Promise<boolean>; onDownloadExcelTemplate?: () => void;
- onNavigateToStamp: (mode: 'single'|'bulk') => void;
- activeSinglePhotoBlob: Blob|null; activeSinglePhotoDataUrl: string|null; singleDateStr: string; singleTujuan: string; initialSubMode?: 'single'|'bulk';
+import type { LocationOption } from './ReportFields';
+import { AppHeader } from './AppHeader';
+import { SessionContextBar } from './SessionContextBar';
+import { ProgressiveEmptyCanvas } from './ProgressiveEmptyCanvas';
+import { VisitSpreadsheet, type DrawerTab } from './VisitSpreadsheet';
+import { VisitDrawer } from './VisitDrawer';
+import { ToastViewport } from './ToastViewport';
+import { MagneticDropOverlay } from './MagneticDropOverlay';
+import { PortalPopover } from './PortalPopover';
+
+export interface RestorableItem {
+  item: BulkPhotoItem;
+  index: number;
 }
-export function PerjadinWorkspace({onReplacePhoto,onRemovePhotos,locationOptions,bulkItems, globalStampConfig, onUpdateGlobalStampConfig, onAddPhotos, onUpdateBulkItem, onImportSpreadsheet, onDownloadExcelTemplate}: Props) {
- const [profile,setProfile]=useState(loadSavedPerjadinProfile);
- const [settings,setSettings]=useState(false), [activeId,setActiveId]=useState(''), [tab,setTab]=useState('Detail');
- const [stampSettingsOpen,setStampSettingsOpen]=useState(false);
- const [selected,setSelected]=useState<string[]>([]);
- const {message,tone,setMessage,restart}=useNotice();
- const [busy,setBusy]=useState(false), [progress,setProgress]=useState('');
- const [photo,setPhoto]=useState(''), [mobileDetail,setMobileDetail]=useState(false);
- const photoInput=useRef<HTMLInputElement>(null);
- const visitFileInput=useRef<HTMLInputElement>(null);
- const replacement=useRef<HTMLInputElement>(null);
- const replacementId=useRef<string|undefined>(undefined);
- const chooseReplacement=(id:string)=>{if(busy)return;replacementId.current=id;setActiveId(id);setMobileDetail(true);replacement.current?.click();};
- const importInput=useRef<HTMLInputElement>(null);
- const remove=(ids:string[])=>{onRemovePhotos(ids);setSelected(prev=>prev.filter(id=>!ids.includes(id)));if(active&&ids.includes(active.id)){setActiveId('');setMobileDetail(false);}};
- const [bitmap,setBitmap]=useState<{image:ImageBitmap;file:File}|null>(null);
- const active=bulkItems.find(x=>x.id===activeId)||bulkItems[0];
- const activeStyleDef = STAMP_STYLES.find(s => s.id === (active?.stampStyle || globalStampConfig.stampStyle || 'modern-card')) || STAMP_STYLES[0];
- useEffect(()=>savePerjadinProfile(profile),[profile]);
- const update=(patch:Partial<BulkPhotoItem>,resolve=false)=>active&&onUpdateBulkItem?.(active.id,patch,resolve);
- const missing=(x:BulkPhotoItem)=>x.photoMissing?'Foto dokumentasi belum ditambahkan':!(x.namaPelaksanaPerjadin||profile.nama).trim()?'Nama pegawai belum diisi':!(x.namaKegiatanPerjadin||profile.namaKegiatan)?.trim()?'Kegiatan belum diisi':x.stampEnabled!==false&&(!x.regionInfo||!x.coordStr)?'Lokasi belum lengkap':!destination(x).trim()?'Tujuan perjalanan belum diisi':!x.dateStr?'Tanggal kunjungan belum diisi':x.stampEnabled!==false&&!x.timeStr?'Waktu belum lengkap':!x.uraianKegiatan?.trim()?'Uraian belum diisi':'';
- const rows=bulkItems;
- const handleTableTab=(e:React.KeyboardEvent<HTMLInputElement>,rowIndex:number,field:'date'|'location')=>{
-  if(e.key!=='Tab'||e.altKey||e.ctrlKey||e.metaKey)return;
-  const targetSelector=!e.shiftKey
-   ?(field==='date'?`[data-table-input="location-${rowIndex}"]`:rowIndex<rows.length-1?`[data-table-input="date-${rowIndex+1}"]`:'')
-   :(field==='location'?`[data-table-input="date-${rowIndex}"]`:rowIndex>0?`[data-table-input="location-${rowIndex-1}"]`:'');
-  if(!targetSelector)return;
-  const nextEl=document.querySelector<HTMLInputElement>(targetSelector);
-  if(nextEl){e.preventDefault();nextEl.focus();}
- };
- const report=(x:BulkPhotoItem):PerjadinReportItem=>({id:x.id,nama:x.namaPelaksanaPerjadin||profile.nama,jabatan:x.jabatanPelaksanaPerjadin||profile.jabatan,asalSatker:profile.asalSatker,namaKegiatan:x.namaKegiatanPerjadin||profile.namaKegiatan||'',nomorST:x.nomorSTPerjadin??profile.nomorST,tanggalST:x.tanggalSTPerjadin??profile.tanggalST,tujuan:destination(x),dateStr:x.dateStr,...formatFormalIndonesianDate(x.dateStr),hariTanggal:formatFormalIndonesianDate(x.dateStr).hariTanggal.replace(/^[^,]+/,x.dayStr||getIndonesianDayName(x.dateStr)),uraian:x.uraianKegiatan||'',photoTargetHeight:185});
- const config=(x?:BulkPhotoItem):StampConfig=>({...globalStampConfig,stampStyle:x?.stampStyle||globalStampConfig.stampStyle||'modern-card',colorTheme:globalStampConfig.colorTheme||'onyx',fontFamily:globalStampConfig.fontFamily||'jakarta',iconMode:globalStampConfig.iconMode||'clean-poly',themePreset:globalStampConfig.themePreset||'hitam-putih',dateStr:x?.dateStr||globalStampConfig.dateStr,dayStr:x?.dayStr||(x?.dateStr?getIndonesianDayName(x.dateStr):globalStampConfig.dayStr),timeStr:x?.timeStr||globalStampConfig.timeStr,coordStr:x?.coordStr||globalStampConfig.coordStr,tagStr:x?.tagStr||globalStampConfig.tagStr,customNote:x?.customNote||globalStampConfig.customNote});
- useEffect(()=>{let cancelled=false;let decoded:ImageBitmap|null=null;setBitmap(null);if(!active||active.photoMissing)return;createImageBitmap(active.file,{resizeWidth:Math.min(1200,active.width),imageOrientation:'from-image'}).then(b=>{decoded=b;if(cancelled)b.close();else setBitmap({image:b,file:active.file});}).catch(()=>setMessage('Foto ini tidak dapat dibuka.','error'));return()=>{cancelled=true;decoded?.close();};},[active?.file]);
- useEffect(()=>{setPhoto('');if(!active||active.photoMissing||!bitmap||bitmap.file!==active.file)return;const c=document.createElement('canvas');if(active.stampEnabled===false){c.width=bitmap.image.width;c.height=bitmap.image.height;c.getContext('2d')?.drawImage(bitmap.image,0,0);}else renderStampedCanvas(c,bitmap.image,config(active),active.regionInfo,active.activeFeature,bitmap.image.width,bitmap.image.height);setPhoto(c.toDataURL('image/jpeg',.85));c.width=c.height=0;},[bitmap,active,globalStampConfig]);
- async function addPhotos(files:FileList|null){if(!files||busy)return;setBusy(true);setMessage('');setProgress('Menambahkan foto kunjungan…');try{const photos=Array.from(files).filter(f=>f.type.startsWith('image/')||/\.(jpe?g|png|webp|gif|bmp)$/i.test(f.name));if(!photos.length)throw new Error('Pilih file gambar (.jpg, .png, .webp). Format Excel/CSV tidak didukung pada Tambah foto.');const transfer=new DataTransfer();photos.forEach(f=>transfer.items.add(f));await onAddPhotos(transfer.files,true,undefined,true);setMessage(photos.length===1?'1 foto kunjungan baru berhasil ditambahkan.':`${photos.length} foto kunjungan baru berhasil ditambahkan.`,'success');}catch(error){setMessage(`Gagal menambah foto: ${error instanceof Error?error.message:'Periksa format file gambar.'}`,'error');}finally{setBusy(false);setProgress('');}}
- async function upload(files:FileList|null){if(!files||busy)return;setBusy(true);setMessage('');setProgress('Membaca file…');try{const photos=Array.from(files).filter(f=>f.type.startsWith('image/')||/\.(jpe?g|png|webp|gif|bmp)$/i.test(f.name));const sheets=Array.from(files).filter(f=>/\.(xlsx?|csv)$/i.test(f.name));if(sheets.length>1)throw new Error('Pilih satu file Excel/CSV dalam satu proses impor.');if(sheets.length){const ok=await onImportSpreadsheet?.(sheets[0]);if(!ok)throw new Error('Impor Excel/CSV gagal. Periksa isi dan format kolomnya.');}if(photos.length){const transfer=new DataTransfer();photos.forEach(f=>transfer.items.add(f));await onAddPhotos(transfer.files,true,undefined,!sheets.length);}if(!photos.length&&!sheets.length)throw new Error('Format file tidak didukung. Pilih gambar atau Excel/CSV.');setMessage(sheets.length?'Data kunjungan berhasil diimpor. Tambahkan foto pada draf yang belum lengkap.':photos.length===1?'1 foto kunjungan baru berhasil ditambahkan.':`${photos.length} foto kunjungan baru berhasil ditambahkan.`,sheets.length?'warning':'success');}catch(error){setMessage(`Gagal membaca file: ${error instanceof Error?error.message:'Periksa format file.'}`,'error');}finally{setBusy(false);setProgress('');}}
 
- async function download(kind:string){if(kind==='print'&&!selected.length){setMessage('Pilih kunjungan yang ingin dicetak terlebih dahulu.','warning');return;}const chosen=selected.length?bulkItems.filter(x=>selected.includes(x.id)):bulkItems;if(!chosen.length)return; const bad=chosen.find(x=>missing(x));if(bad){setActiveId(bad.id);setMobileDetail(true);setTab('Detail');setMessage(`${bad.fileName}: ${missing(bad)}. Lengkapi sebelum mengunduh.`,'error');return;}setBusy(true);setMessage('');try{const payload:{item:PerjadinReportItem;sourceImage:Blob}[]=[];for(let i=0;i<chosen.length;i++){const x=chosen[i];setProgress(`Menyiapkan laporan ${i+1} dari ${chosen.length}`);await new Promise(r=>setTimeout(r,0));const bitmap=await createImageBitmap(x.file);const c=document.createElement('canvas');try{const w=Math.min(1200,bitmap.width),h=Math.round(bitmap.height*w/bitmap.width);if(x.stampEnabled===false){c.width=w;c.height=h;c.getContext('2d')?.drawImage(bitmap,0,0,w,h);}else renderStampedCanvas(c,bitmap,config(x),x.regionInfo,x.activeFeature,w,h);const blob=await new Promise<Blob>((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(new Error('Foto gagal diproses')),'image/jpeg',.85));payload.push({item:report(x),sourceImage:blob});}finally{bitmap.close();c.width=c.height=0;}}if(kind==='print'){setProgress('Menyiapkan cetak…');const printed=await Promise.all(payload.map(async p=>({item:p.item,imageSrc:await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('Foto cetak gagal dibaca.'));reader.readAsDataURL(p.sourceImage);})})));await printReports(printed);return;}setProgress('Menyusun dokumen…');const blob=kind==='zip'?await generateBulkZipPerjadinDocx(payload):await generateBulkCombinedPerjadinDocx(payload);const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`Laporan_Perjadin_${chosen.length}.${kind==='zip'?'zip':'docx'}`;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);setMessage(`${chosen.length} laporan selesai diunduh.`);}catch(e){setMessage(e instanceof Error?e.message:'Unduhan gagal. Silakan coba lagi.','error');}finally{setBusy(false);setProgress('');}}
- return <main className="report-workspace">
- <input ref={replacement} type="file" hidden accept="image/*" onChange={async e=>{const file=e.target.files?.[0];const id=replacementId.current||active?.id;replacementId.current=undefined;e.target.value='';if(!file||!id)return;setBusy(true);try{await onReplacePhoto(id,file);setMessage('Foto dokumentasi berhasil diganti.');}catch{setMessage('Foto gagal diganti. Periksa file gambar Anda.','error');}finally{setBusy(false);}}}/>
+interface Props {
+  onReplacePhoto: (id: string, file: File) => Promise<void>;
+  onRemovePhotos: (ids: string[], options?: { deferRevoke?: boolean }) => void;
+  onRestorePhotos?: (entries: RestorableItem[]) => void;
+  locationOptions: LocationOption[];
+  bulkItems: BulkPhotoItem[];
+  globalStampConfig: StampConfig;
+  onUpdateGlobalStampConfig?: (patch: Partial<StampConfig>) => void;
+  onAddPhotos: (
+    files: FileList | File[],
+    stampEnabled?: boolean,
+    previewId?: string,
+    appendOnly?: boolean
+  ) => Promise<void>;
+  onUpdateBulkItem?: (id: string, patch: Partial<BulkPhotoItem>, resolve?: boolean) => void;
+  onImportSpreadsheet?: (file: File) => Promise<boolean>;
+  onDownloadExcelTemplate?: () => void;
+  onNavigateToStamp: (mode: 'single' | 'bulk') => void;
+  activeSinglePhotoBlob: Blob | null;
+  activeSinglePhotoDataUrl: string | null;
+  singleDateStr: string;
+  singleTujuan: string;
+  initialSubMode?: 'single' | 'bulk';
+}
 
- <div className="report-title"><div><h1>Laporan Perjadin</h1><p>Dokumentasi lapangan, siap menjadi laporan.</p></div><button type="button" className="btn-stamp-settings-icon" onClick={()=>setStampSettingsOpen(true)} title="Pengaturan photostamp" aria-label="Pengaturan photostamp"><Settings className="stamp-gear-icon" aria-hidden="true"/></button></div>
- <section className="batch-context"><div><strong>{profile.nama||'Lengkapi identitas pegawai'}</strong><span>{profile.namaKegiatan||'Kegiatan belum diisi'} · {profile.nomorST||'Tanpa nomor ST'}</span></div><div className="batch-context-actions"><button onClick={()=>setSettings(!settings)}>{settings?'Tutup pengaturan':'Ubah profil & kegiatan'}</button></div></section>
- {settings&&<section className="profile-fields" aria-label="Profil dan kegiatan">{([['nama','Nama lengkap & gelar'],['jabatan','Jabatan'],['asalSatker','Asal satker'],['namaKegiatan','Nama kegiatan'],['nomorST','Nomor surat tugas (opsional)'],['tanggalST','Tanggal surat tugas (opsional)']] as const).map(([key,label])=><label key={key}>{label}<input value={profile[key]||''} onChange={e=>setProfile({...profile,[key]:e.target.value})}/></label>)}<small>Tersimpan otomatis di perangkat ini.</small></section>}
- {message&&<div className={`notice notice-${tone}`} role={tone==='error'?'alert':'status'} onClick={restart}>{message}<button onClick={()=>setMessage('')} aria-label="Tutup pesan">×</button></div>}
- {busy&&<div className="notice" role="status">{progress}</div>}
- <div className="report-toolbar"><input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp,image/*" multiple hidden onChange={e=>{addPhotos(e.target.files);e.target.value='';}}/><button className="primary" disabled={busy} onClick={()=>photoInput.current?.click()}>+ Tambah foto</button><details className="import-menu"><summary>Impor excel</summary><div className="import-panel"><button onClick={onDownloadExcelTemplate}>Unduh template Excel</button><p>Impor data kunjungan; foto dapat ditambahkan sekarang atau nanti.</p><button onClick={()=>importInput.current?.click()}>Pilih file Excel / CSV</button><input ref={importInput} hidden type="file" accept=".xlsx,.xls,.csv" onChange={async e=>{const f=e.target.files?.[0];if(f){const ok=await onImportSpreadsheet?.(f);setMessage(ok?'Data impor telah dimuat. Periksa pemetaan laporan.':'Impor gagal. Periksa format file dan kolomnya.',ok?'warning':'error');}e.target.value='';}}/><small>Format .xlsx, .xls, atau .csv</small></div></details><details className="export-menu"><summary aria-disabled={busy}>Unduh hasil {selected.length?`(${selected.length})`:''}</summary><div><button disabled={busy||!bulkItems.length} onClick={()=>download('docx')}>Word gabungan</button><button disabled={busy||!bulkItems.length} onClick={()=>download('zip')}>ZIP Word terpisah</button><button disabled={busy||!selected.length} onClick={()=>download('print')}>Cetak laporan terpilih</button><small>{selected.length?`${selected.length} laporan dipilih`:`Semua ${bulkItems.length} laporan`}</small></div></details></div>
- {selected.length>0&&<div className="selection-toolbar"><strong>{selected.length} laporan dipilih</strong><select aria-label="Isi uraian untuk laporan terpilih" value="" onChange={e=>{const val=e.target.value;if(!val)return;if(val.startsWith('group:')){const groupId=val.replace('group:','');const grp=URAIAN_VARIATION_GROUPS.find(g=>g.id===groupId);if(grp&&grp.variations.length){const chosen=bulkItems.filter(x=>selected.includes(x.id));chosen.forEach((item,idx)=>{const text=grp.variations[idx%grp.variations.length];onUpdateBulkItem?.(item.id,{uraianKegiatan:text});});setMessage(`Uraian ${chosen.length} laporan terpilih berhasil diisi dengan variasi "${grp.label}".`,'success');}}else{const preset=URAIAN_PRESETS.find(p=>p.id===val);if(preset){selected.forEach(id=>onUpdateBulkItem?.(id,{uraianKegiatan:preset.text}));setMessage(`Uraian ${selected.length} laporan terpilih berhasil diisi "${preset.label}".`,'success');}}}}><option value="">Isi uraian terpilih…</option><optgroup label="Preset dengan Variasi (Konteks Sama, Narasi Berbeda)">{URAIAN_VARIATION_GROUPS.map(g=><option key={g.id} value={`group:${g.id}`}>{g.label}</option>)}</optgroup><optgroup label="Pengawasan Lapangan">{URAIAN_PRESETS.filter(p=>p.category==='pengawasan').map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</optgroup><optgroup label="Pendataan Lapangan">{URAIAN_PRESETS.filter(p=>p.category==='pendataan').map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</optgroup></select><button className="danger" disabled={busy} onClick={()=>remove(selected)}>Hapus {selected.length} terpilih</button><button onClick={()=>setSelected([])}>Batal pilih</button></div>}
- <div className={`report-layout ${mobileDetail?'show-detail':''}`}>
- <section className="report-list" aria-label="Daftar kunjungan" onDragOver={e=>{e.preventDefault();}} onDrop={e=>{e.preventDefault();void upload(e.dataTransfer.files);}}><div className="list-heading"><h2>Daftar kunjungan</h2><span>{rows.length} laporan · {bulkItems.filter(x=>!missing(x)).length} siap</span></div>
- {!bulkItems.length?<div className="empty-reports"><div className="empty-mark">▤</div><h2>Mulai dari foto atau Excel</h2><p>Seret gambar atau Excel/CSV ke sini, atau pilih file. Data Excel menjadi draf kunjungan; foto dapat dilengkapi nanti.</p><input ref={visitFileInput} type="file" accept="image/*,.xlsx,.xls,.csv" multiple hidden onChange={e=>{void upload(e.target.files);e.target.value='';}}/><button type="button" disabled={busy} className="primary" onClick={()=>visitFileInput.current?.click()}>Tambah foto/excel</button><small>JPG, PNG, WebP, Excel, CSV · Diproses di perangkat ini</small></div>:<div className="table-scroll"><table><thead><tr><th><input type="checkbox" aria-label="Pilih semua laporan terlihat" checked={rows.length>0&&rows.every(x=>selected.includes(x.id))} onChange={e=>setSelected(e.target.checked?rows.map(x=>x.id):[])}/></th><th>Dokumentasi</th><th className="col-datetime"><span className="desktop-th">Tanggal / hari</span><span className="mobile-th">Tanggal / hari & lokasi</span></th><th className="col-location">Lokasi</th><th>Kelengkapan</th></tr></thead><tbody>{rows.map((x,rowIndex)=>{const resolvedLabel=x.resolvedTarget&&x.resolvedTarget.level!=='none'?x.resolvedTarget.displayLabel:undefined;return <tr key={x.id} tabIndex={0} aria-label={`Buka kunjungan ${x.fileName}`} onClick={()=>{setActiveId(x.id);setMobileDetail(true);}} onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==='Enter'||e.key===' ')){e.preventDefault();setActiveId(x.id);setMobileDetail(true);}}} className={active?.id===x.id?'selected-row':''}><td onClick={e=>e.stopPropagation()}><input type="checkbox" aria-label={`Pilih ${x.fileName}`} checked={selected.includes(x.id)} onChange={e=>setSelected(e.target.checked?[...selected,x.id]:selected.filter(id=>id!==x.id))}/></td><td><div className="photo-row"><button type="button" className="thumbnail-action" aria-label={`${x.photoMissing?'Tambah':'Ganti'} foto ${x.fileName}`} title={x.photoMissing?'Klik untuk menambah foto':'Klik untuk mengganti foto'} disabled={busy} onClick={e=>{e.stopPropagation();chooseReplacement(x.id);}}>{x.thumbUrl?<img src={x.thumbUrl} alt=""/>:<span className="photo-pending">Klik untuk<br/>menambah foto</span>}</button><span>{x.fileName}<small>{URAIAN_PRESETS.find(p=>p.text===x.uraianKegiatan)?.label||(x.uraianKegiatan?'Uraian kustom':'Uraian belum diisi')}</small><small className={`mobile-readiness ${missing(x)?"":"complete"}`}>{missing(x)?"Perlu dilengkapi":"Lengkap"}</small></span></div></td><td className="col-datetime" onClick={e=>e.stopPropagation()}><div className="table-datetime-group"><DateTimeField hideLabel kind="date" label={`Tanggal kunjungan ${x.fileName}`} value={x.dateStr} dataTableInput={`date-${rowIndex}`} onFocus={()=>setActiveId(x.id)} onChange={v=>onUpdateBulkItem?.(x.id,{dateStr:v,dayStr:getIndonesianDayName(v)})} onInputKeyDown={e=>handleTableTab(e,rowIndex,'date')}/><strong className="day-label">{x.dayStr||getIndonesianDayName(x.dateStr)||'—'}</strong></div></td><td className="col-location" onClick={e=>e.stopPropagation()}><LocationField hideLabel label={`Lokasi kunjungan ${x.fileName}`} value={x.locationInput} resolvedLabel={resolvedLabel} options={locationOptions} placeholder={x.stampEnabled===false?destination(x)||'Cari lokasi…':'Cari lokasi / wilayah…'} dataTableInput={`location-${rowIndex}`} onFocus={()=>setActiveId(x.id)} onChange={v=>onUpdateBulkItem?.(x.id,{locationInput:v},true)} onInputKeyDown={e=>handleTableTab(e,rowIndex,'location')}/>{x.locationInput.trim()&&!resolvedLabel&&x.stampEnabled!==false&&<small className="table-loc-warning">Pilih wilayah spesifik dari daftar</small>}</td><td><button className={missing(x)?'status-warning':'status-ready'} onClick={e=>{e.stopPropagation();setActiveId(x.id);setTab('Detail');setMobileDetail(true);}}>{missing(x)?'Lengkapi':'Siap'}</button></td></tr>;})}</tbody></table>{!rows.length&&<p className="no-results">Tidak ada kunjungan yang sesuai filter.</p>}</div>}</section>
- <section className="report-inspector" aria-label="Laporan terpilih"><button className="back-list" onClick={()=>setMobileDetail(false)}>← Daftar kunjungan</button>{active?<><div className="inspector-heading"><h2>{active.fileName}</h2><span>{active.dayStr||getIndonesianDayName(active.dateStr)}, {active.dateStr}</span><button className="danger" disabled={busy} onClick={()=>remove([active.id])}>Hapus kunjungan</button><small>{missing(active)||'Laporan siap diunduh'}</small></div><div className="inspector-tabs">{['Detail','Foto','Laporan A4'].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t}</button>)}</div>{tab==='Detail'?<div className="report-fields"><div className="photostamp-toggle"><label htmlFor="photostamp-switch">Tambah photostamp</label><button id="photostamp-switch" type="button" role="switch" aria-label="Tambah photostamp" aria-checked={active.stampEnabled!==false} disabled={busy} onClick={()=>update({stampEnabled:active.stampEnabled===false},true)}><span aria-hidden="true"/></button></div>{active.stampEnabled===false?<small>Foto dimasukkan tanpa stempel tambahan. Isi tanggal dan tujuan perjalanan untuk laporan.</small>:<div className="stamp-style-pill-box"><span>Gaya stempel: <strong>{activeStyleDef.name}</strong></span><button type="button" onClick={()=>setStampSettingsOpen(true)}>Atur tampilan</button></div>}<div className="field-pair date-time-day"><DateTimeField kind="date" label="Tanggal kunjungan" value={active.dateStr} onChange={v=>update({dateStr:v,dayStr:getIndonesianDayName(v)})}/>{active.stampEnabled!==false&&<DateTimeField kind="time" label="Waktu (WITA)" value={active.timeStr} onChange={v=>update({timeStr:v})}/> }<DayField value={active.dayStr||getIndonesianDayName(active.dateStr)} onChange={v=>update({dayStr:v})}/></div>{active.photoMissing&&<button type="button" onClick={()=>chooseReplacement(active.id)}>Tambahkan foto dokumentasi</button>}<LocationField key={active.id} value={active.locationInput} resolvedLabel={active.resolvedTarget&&active.resolvedTarget.level!=='none'?active.resolvedTarget.displayLabel:undefined} options={locationOptions} onChange={v=>update({locationInput:v},true)}/><small>{active.resolvedTarget&&active.resolvedTarget.level!=='none'?active.resolvedTarget.displayLabel:'Pilih wilayah dari daftar untuk memastikan lokasi.'}</small>{active.stampEnabled!==false&&<label>Koordinat<input value={active.coordStr} onChange={e=>update({coordStr:e.target.value})}/></label>}{active.regionInfo&&<small className={['desa','kecamatan'].includes(active.regionInfo.level)?'coordinate-scope':''}>Koordinat acak dalam {active.regionInfo.level==='desa'?'wilayah desa/kelurahan':active.regionInfo.level==='kecamatan'?'wilayah kecamatan':active.regionInfo.level==='sls'?'wilayah SLS':'wilayah SubSLS'} yang dipilih; bukan GPS asli foto.</small>}<label>Tujuan perjalanan<input value={destination(active)} onChange={e=>update({tujuanPerjadin:e.target.value})}/></label><div className="destination-mode"><small>{active.tujuanPerjadin===undefined?'Otomatis dari lokasi':'Tujuan kustom; tidak mengikuti perubahan lokasi'}</small>{active.tujuanPerjadin!==undefined&&<button type="button" onClick={()=>update({tujuanPerjadin:undefined})}>Gunakan tujuan dari lokasi</button>}</div><label>Preset uraian<select value="" onChange={e=>{const val=e.target.value;if(!val)return;if(val.startsWith('group:')){const groupId=val.replace('group:','');const grp=URAIAN_VARIATION_GROUPS.find(g=>g.id===groupId);if(grp&&grp.variations.length){const chosenText=grp.variations[Math.floor(Math.random()*grp.variations.length)];update({uraianKegiatan:chosenText});setMessage(`Uraian diisi variasi "${grp.label}".`,'success');}}else{const preset=URAIAN_PRESETS.find(p=>p.id===val);if(preset)update({uraianKegiatan:preset.text});}}}><option value="">Pilih sesuai hasil kunjungan…</option><optgroup label="Variasi Otomatis (Pilih Acak)">{URAIAN_VARIATION_GROUPS.map(g=><option key={g.id} value={`group:${g.id}`}>{g.label}</option>)}</optgroup><optgroup label="Pengawasan Lapangan">{URAIAN_PRESETS.filter(p=>p.category==='pengawasan').map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</optgroup><optgroup label="Pendataan Lapangan">{URAIAN_PRESETS.filter(p=>p.category==='pendataan').map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</optgroup></select></label><label>Uraian kegiatan<textarea rows={8} value={active.uraianKegiatan||''} onChange={e=>update({uraianKegiatan:e.target.value})}/></label><small>Periksa kesesuaian narasi dengan kunjungan. Preview berubah otomatis.</small></div>:tab==='Foto'?<div className="photo-preview-pane"><div className="photo-preview-header-bar"><span>Gaya: <strong>{activeStyleDef.name}</strong></span><button type="button" className="photo-stamp-settings-btn" onClick={()=>setStampSettingsOpen(true)}>Atur tampilan</button></div><button type="button" className="photo-preview replace-photo" disabled={busy} aria-label="Ganti foto dokumentasi" onClick={()=>chooseReplacement(active.id)}>{photo?<img src={photo} alt={active.stampEnabled===false?"Foto dokumentasi asli tanpa stempel tambahan":"Foto dokumentasi dengan stempel waktu dan koordinat"}/>:<p>{active.photoMissing?"Foto belum ditambahkan. Klik untuk memilih foto.":"Menyiapkan pratinjau…"}</p>}<span>Klik untuk mengganti foto</span></button></div>:<PerjadinA4Preview item={report(active)} imageSrc={photo}/>}<div className="inspector-footer"><button disabled={bulkItems.indexOf(active)===0} onClick={()=>setActiveId(bulkItems[bulkItems.indexOf(active)-1].id)}>← Sebelumnya</button><button disabled={bulkItems.indexOf(active)===bulkItems.length-1} onClick={()=>setActiveId(bulkItems[bulkItems.indexOf(active)+1].id)}>Berikutnya →</button></div></>:<div className="inspector-empty"><h2>Satu kunjungan, satu laporan</h2><p>Detail, foto berstempel, dan pratinjau A4 akan tampil di sini setelah foto ditambahkan.</p></div>}</section></div>
- <PhotostampSettingsModal isOpen={stampSettingsOpen} onClose={()=>setStampSettingsOpen(false)} currentConfig={active?config(active):globalStampConfig} activeItem={active} onSave={(settings)=>{onUpdateGlobalStampConfig?.(settings);const pName=STAMP_THEME_PRESETS.find(p=>p.id===settings.themePreset)?.name||'Kustom';setMessage(`Gaya photostamp disimpan: ${STAMP_STYLES.find(s=>s.id===settings.stampStyle)?.name} (${pName}).`,'success');}}/>
-</main>;
+export function PerjadinWorkspace({
+  onReplacePhoto,
+  onRemovePhotos,
+  onRestorePhotos,
+  locationOptions,
+  bulkItems,
+  globalStampConfig,
+  onUpdateGlobalStampConfig,
+  onAddPhotos,
+  onUpdateBulkItem,
+  onImportSpreadsheet,
+  onDownloadExcelTemplate,
+}: Props) {
+  const { theme, toggleTheme } = useTheme();
+  const [profile, setProfile] = useState(loadSavedPerjadinProfile);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [activeId, setActiveId] = useState('');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>('Foto');
+  const [stampSettingsOpen, setStampSettingsOpen] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [showValidation, setShowValidation] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState('');
+  const [photoSrc, setPhotoSrc] = useState('');
+  const [photoLoading, setPhotoLoading] = useState(false);
+  const [importMenuOpen, setImportMenuOpen] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
+
+  const { notice, setMessage, dismiss, triggerAction, pause, resume } = useNotice();
+
+  const photoInput = useRef<HTMLInputElement>(null);
+  const importInput = useRef<HTMLInputElement>(null);
+  const replacementInput = useRef<HTMLInputElement>(null);
+  const replacementIdRef = useRef<string | undefined>(undefined);
+  const importTriggerRef = useRef<HTMLButtonElement>(null);
+  const exportTriggerRef = useRef<HTMLButtonElement>(null);
+  const profileNameInputRef = useRef<HTMLInputElement>(null);
+  const activityInputRef = useRef<HTMLInputElement>(null);
+  const drawerReturnFocusRef = useRef<HTMLElement | null>(null);
+  const dragDepthRef = useRef(0);
+  const undoBufferRef = useRef<RestorableItem[] | null>(null);
+
+  const [bitmap, setBitmap] = useState<{ image: ImageBitmap; file: File } | null>(null);
+
+  const activeIndex = useMemo(() => {
+    const idx = bulkItems.findIndex((x) => x.id === activeId);
+    return idx >= 0 ? idx : bulkItems.length > 0 ? 0 : -1;
+  }, [bulkItems, activeId]);
+
+  const active = activeIndex >= 0 ? bulkItems[activeIndex] : undefined;
+  const activeStyleDef =
+    STAMP_STYLES.find(
+      (s) => s.id === (active?.stampStyle || globalStampConfig.stampStyle || 'modern-card')
+    ) || STAMP_STYLES[0];
+
+  useEffect(() => {
+    savePerjadinProfile(profile);
+  }, [profile]);
+
+  // Keep selected IDs in sync if items are removed
+  useEffect(() => {
+    const validIds = new Set(bulkItems.map((b) => b.id));
+    setSelected((prev) => {
+      const next = prev.filter((id) => validIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+    if (bulkItems.length === 0) {
+      setDrawerOpen(false);
+      setShowValidation(false);
+    }
+  }, [bulkItems]);
+
+  // Warn before accidentally refreshing/closing tab with unsaved visits
+  useEffect(() => {
+    if (bulkItems.length === 0) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [bulkItems.length]);
+
+  // Global Ctrl/Cmd+Z shortcut for active Undo delete buffer
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        if (!undoBufferRef.current) return;
+        const tag = (document.activeElement as HTMLElement | null)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        e.preventDefault();
+        triggerAction();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [triggerAction]);
+
+  const getMissingReason = useCallback(
+    (x: BulkPhotoItem): string => {
+      if (x.photoMissing) return 'Foto belum ditambahkan';
+      if (!(x.namaPelaksanaPerjadin || profile.nama).trim()) return 'Nama pegawai belum diisi';
+      if (!(x.namaKegiatanPerjadin || profile.namaKegiatan)?.trim()) return 'Nama kegiatan belum diisi';
+      if (!x.dateStr?.trim()) return 'Tanggal belum diisi';
+      if (x.stampEnabled !== false && (!x.regionInfo || !x.coordStr)) return 'Lokasi belum lengkap';
+      if (!destination(x).trim()) return 'Tujuan perjalanan belum diisi';
+      if (x.stampEnabled !== false && !x.timeStr?.trim()) return 'Waktu belum lengkap';
+      if (!x.uraianKegiatan?.trim()) return 'Uraian belum diisi';
+      return '';
+    },
+    [profile.nama, profile.namaKegiatan]
+  );
+
+  const readyCount = useMemo(
+    () => bulkItems.filter((x) => !getMissingReason(x)).length,
+    [bulkItems, getMissingReason]
+  );
+  const allReady = bulkItems.length > 0 && readyCount === bulkItems.length;
+  const readyPercent = bulkItems.length > 0 ? Math.round((readyCount / bulkItems.length) * 100) : 0;
+
+  const buildReport = useCallback(
+    (x: BulkPhotoItem): PerjadinReportItem => ({
+      id: x.id,
+      nama: x.namaPelaksanaPerjadin || profile.nama,
+      jabatan: x.jabatanPelaksanaPerjadin || profile.jabatan,
+      asalSatker: profile.asalSatker,
+      namaKegiatan: x.namaKegiatanPerjadin || profile.namaKegiatan || '',
+      nomorST: x.nomorSTPerjadin ?? profile.nomorST,
+      tanggalST: x.tanggalSTPerjadin ?? profile.tanggalST,
+      tujuan: destination(x),
+      dateStr: x.dateStr,
+      ...formatFormalIndonesianDate(x.dateStr),
+      hariTanggal: formatFormalIndonesianDate(x.dateStr).hariTanggal.replace(
+        /^[^,]+/,
+        x.dayStr || getIndonesianDayName(x.dateStr)
+      ),
+      uraian: x.uraianKegiatan || '',
+      photoTargetHeight: 185,
+    }),
+    [profile]
+  );
+
+  const buildStampConfig = useCallback(
+    (x?: BulkPhotoItem): StampConfig => ({
+      ...globalStampConfig,
+      stampStyle: x?.stampStyle || globalStampConfig.stampStyle || 'modern-card',
+      colorTheme: globalStampConfig.colorTheme || 'onyx',
+      fontFamily: globalStampConfig.fontFamily || 'jakarta',
+      iconMode: globalStampConfig.iconMode || 'clean-poly',
+      themePreset: globalStampConfig.themePreset || 'hitam-putih',
+      dateStr: x?.dateStr || globalStampConfig.dateStr,
+      dayStr:
+        x?.dayStr || (x?.dateStr ? getIndonesianDayName(x.dateStr) : globalStampConfig.dayStr),
+      timeStr: x?.timeStr || globalStampConfig.timeStr,
+      coordStr: x?.coordStr || globalStampConfig.coordStr,
+      tagStr: x?.tagStr || globalStampConfig.tagStr,
+      customNote: x?.customNote || globalStampConfig.customNote,
+    }),
+    [globalStampConfig]
+  );
+
+  // Lazy bitmap decoding ONLY when Slide-over Drawer is open (saves memory on large batches!)
+  useEffect(() => {
+    let cancelled = false;
+    let decoded: ImageBitmap | null = null;
+    setBitmap(null);
+
+    if (!drawerOpen || !active || active.photoMissing) {
+      setPhotoLoading(false);
+      setPhotoSrc('');
+      return;
+    }
+
+    setPhotoLoading(true);
+    createImageBitmap(active.file, {
+      resizeWidth: Math.min(1200, active.width || 1200),
+      imageOrientation: 'from-image',
+    })
+      .then((b) => {
+        decoded = b;
+        if (cancelled) {
+          b.close();
+        } else {
+          setBitmap({ image: b, file: active.file });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPhotoLoading(false);
+          setMessage('Foto ini tidak dapat dibuka.', 'error');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      decoded?.close();
+    };
+  }, [drawerOpen, active?.file, active?.photoMissing, active?.width, setMessage]);
+
+  useEffect(() => {
+    if (!drawerOpen || !active || active.photoMissing || !bitmap || bitmap.file !== active.file) {
+      if (!drawerOpen || !active || active.photoMissing) setPhotoSrc('');
+      return;
+    }
+
+    const c = document.createElement('canvas');
+    if (active.stampEnabled === false) {
+      c.width = bitmap.image.width;
+      c.height = bitmap.image.height;
+      c.getContext('2d')?.drawImage(bitmap.image, 0, 0);
+    } else {
+      renderStampedCanvas(
+        c,
+        bitmap.image,
+        buildStampConfig(active),
+        active.regionInfo,
+        active.activeFeature,
+        bitmap.image.width,
+        bitmap.image.height
+      );
+    }
+    setPhotoSrc(c.toDataURL('image/jpeg', 0.85));
+    setPhotoLoading(false);
+    c.width = c.height = 0;
+  }, [drawerOpen, bitmap, active, buildStampConfig]);
+
+  const openDrawer = useCallback(
+    (id: string, tab: DrawerTab = 'Foto', triggerEl?: HTMLElement | null) => {
+      drawerReturnFocusRef.current = triggerEl || (document.activeElement as HTMLElement | null);
+      setActiveId(id);
+      setDrawerTab(tab);
+      setDrawerOpen(true);
+    },
+    []
+  );
+
+  const closeDrawer = useCallback(() => {
+    setDrawerOpen(false);
+    const returnEl = drawerReturnFocusRef.current;
+    drawerReturnFocusRef.current = null;
+    if (returnEl && document.contains(returnEl)) {
+      window.requestAnimationFrame(() => returnEl.focus());
+    }
+  }, []);
+
+  const chooseReplacement = useCallback(
+    (id: string) => {
+      if (busy) return;
+      replacementIdRef.current = id;
+      setActiveId(id);
+      replacementInput.current?.click();
+    },
+    [busy]
+  );
+
+  const removeWithUndo = useCallback(
+    (ids: string[]) => {
+      if (!ids.length) return;
+      const toRemove: RestorableItem[] = [];
+      bulkItems.forEach((item, index) => {
+        if (ids.includes(item.id)) toRemove.push({ item, index });
+      });
+      if (!toRemove.length) return;
+
+      // Flush any previous undo buffer URLs first
+      if (undoBufferRef.current) {
+        undoBufferRef.current.forEach((entry) => {
+          if (entry.item.thumbUrl) URL.revokeObjectURL(entry.item.thumbUrl);
+        });
+      }
+      undoBufferRef.current = toRemove;
+
+      onRemovePhotos(ids, { deferRevoke: Boolean(onRestorePhotos) });
+      setSelected((prev) => prev.filter((id) => !ids.includes(id)));
+
+      if (active && ids.includes(active.id)) {
+        const remaining = bulkItems.filter((x) => !ids.includes(x.id));
+        if (remaining.length > 0) {
+          setActiveId(remaining[0].id);
+        } else {
+          setActiveId('');
+          setDrawerOpen(false);
+        }
+      }
+
+      const label =
+        toRemove.length === 1
+          ? `Kunjungan "${toRemove[0].item.fileName}" dihapus.`
+          : `${toRemove.length} kunjungan dihapus.`;
+
+      setMessage(label, 'warning', {
+        durationMs: 8000,
+        actionLabel: onRestorePhotos ? 'Urungkan' : undefined,
+        actionHint: onRestorePhotos ? 'Ctrl+Z' : undefined,
+        onAction: () => {
+          const snapshot = undoBufferRef.current;
+          undoBufferRef.current = null;
+          if (snapshot && onRestorePhotos) {
+            onRestorePhotos(snapshot);
+            setMessage(
+              snapshot.length === 1
+                ? 'Kunjungan berhasil dipulihkan.'
+                : `${snapshot.length} kunjungan berhasil dipulihkan.`,
+              'success'
+            );
+          }
+        },
+        onExpire: () => {
+          const expired = undoBufferRef.current;
+          undoBufferRef.current = null;
+          expired?.forEach((entry) => {
+            if (entry.item.thumbUrl) URL.revokeObjectURL(entry.item.thumbUrl);
+          });
+        },
+      });
+    },
+    [bulkItems, active, onRemovePhotos, onRestorePhotos, setMessage]
+  );
+
+  const addPhotosOnly = useCallback(
+    async (files: FileList | null) => {
+      if (!files || busy) return;
+      setBusy(true);
+      setMessage(null);
+      setProgress('Menambahkan foto kunjungan…');
+      try {
+        const photos = Array.from(files).filter(
+          (f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp)$/i.test(f.name)
+        );
+        if (!photos.length) {
+          throw new Error(
+            'Pilih file gambar (.jpg, .png, .webp). Gunakan Impor Excel untuk file spreadsheet.'
+          );
+        }
+        const transfer = new DataTransfer();
+        photos.forEach((f) => transfer.items.add(f));
+        await onAddPhotos(transfer.files, true, undefined, true);
+        setMessage(
+          photos.length === 1
+            ? '1 foto kunjungan berhasil ditambahkan.'
+            : `${photos.length} foto kunjungan berhasil ditambahkan.`,
+          'success'
+        );
+      } catch (error) {
+        setMessage(
+          `Gagal menambah foto: ${error instanceof Error ? error.message : 'Periksa format file gambar.'}`,
+          'error'
+        );
+      } finally {
+        setBusy(false);
+        setProgress('');
+      }
+    },
+    [busy, onAddPhotos, setMessage]
+  );
+
+  const uploadMixedFiles = useCallback(
+    async (files: FileList | null) => {
+      if (!files || !files.length || busy) return;
+      setBusy(true);
+      setMessage(null);
+      setProgress('Membaca file…');
+      try {
+        const photos = Array.from(files).filter(
+          (f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp)$/i.test(f.name)
+        );
+        const sheets = Array.from(files).filter((f) => /\.(xlsx?|csv)$/i.test(f.name));
+        if (sheets.length > 1) {
+          throw new Error('Pilih maksimal satu file Excel/CSV dalam satu proses impor.');
+        }
+        if (sheets.length) {
+          const ok = await onImportSpreadsheet?.(sheets[0]);
+          if (!ok) throw new Error('Impor Excel/CSV gagal. Periksa isi dan format kolomnya.');
+        }
+        if (photos.length) {
+          const transfer = new DataTransfer();
+          photos.forEach((f) => transfer.items.add(f));
+          await onAddPhotos(transfer.files, true, active?.id, !sheets.length && bulkItems.length === 0);
+        }
+        if (!photos.length && !sheets.length) {
+          throw new Error('Format file tidak didukung. Pilih gambar atau Excel/CSV.');
+        }
+        setMessage(
+          sheets.length
+            ? photos.length
+              ? `Spreadsheet & ${photos.length} foto berhasil dimuat.`
+              : 'Data Excel/CSV berhasil diimpor sebagai draf. Lengkapi foto pada baris yang belum memiliki dokumentasi.'
+            : photos.length === 1
+              ? '1 foto kunjungan berhasil ditambahkan.'
+              : `${photos.length} foto kunjungan berhasil ditambahkan.`,
+          sheets.length && !photos.length ? 'warning' : 'success'
+        );
+      } catch (error) {
+        setMessage(
+          `Gagal membaca file: ${error instanceof Error ? error.message : 'Periksa format file.'}`,
+          'error'
+        );
+      } finally {
+        setBusy(false);
+        setProgress('');
+      }
+    },
+    [busy, onImportSpreadsheet, onAddPhotos, active?.id, bulkItems.length, setMessage]
+  );
+
+  // Full-window Magnetic Drag-and-Drop listeners
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) =>
+      Array.from(e.dataTransfer?.types || []).includes('Files');
+
+    const onDragEnter = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepthRef.current += 1;
+      setDragActive(true);
+    };
+
+    const onDragOver = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    };
+
+    const onDragLeave = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+      if (dragDepthRef.current === 0) setDragActive(false);
+    };
+
+    const onDrop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepthRef.current = 0;
+      setDragActive(false);
+      void uploadMixedFiles(e.dataTransfer?.files || null);
+    };
+
+    window.addEventListener('dragenter', onDragEnter);
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('dragleave', onDragLeave);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      window.removeEventListener('dragenter', onDragEnter);
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('dragleave', onDragLeave);
+      window.removeEventListener('drop', onDrop);
+    };
+  }, [uploadMixedFiles]);
+
+  // Smart Jump: scroll smoothly and focus the exact first missing field
+  const jumpToFirstIncomplete = useCallback(
+    (targetList: BulkPhotoItem[] = bulkItems) => {
+      setShowValidation(true);
+
+      if (!profile.nama.trim()) {
+        setProfileOpen(true);
+        window.requestAnimationFrame(() => profileNameInputRef.current?.focus());
+        setMessage('Lengkapi nama pegawai di profil terlebih dahulu.', 'error');
+        return false;
+      }
+
+      if (!profile.namaKegiatan?.trim()) {
+        activityInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        activityInputRef.current?.focus();
+        setMessage('Isi nama kegiatan pada baris konteks di atas daftar.', 'error');
+        return false;
+      }
+
+      const badIdx = targetList.findIndex((x) => Boolean(getMissingReason(x)));
+      if (badIdx < 0) return true;
+
+      const bad = targetList[badIdx];
+      const reason = getMissingReason(bad);
+      const actualRowIdx = bulkItems.findIndex((x) => x.id === bad.id);
+      setActiveId(bad.id);
+
+      let selector = '';
+      if (bad.photoMissing) selector = `[data-table-input="photo-${actualRowIdx}"]`;
+      else if (!bad.dateStr?.trim()) selector = `[data-table-input="date-${actualRowIdx}"]`;
+      else if (bad.stampEnabled !== false && (!bad.regionInfo || !bad.coordStr))
+        selector = `[data-table-input="location-${actualRowIdx}"]`;
+      else if (!bad.uraianKegiatan?.trim()) selector = `[data-table-input="uraian-${actualRowIdx}"]`;
+
+      if (selector) {
+        const el = document.querySelector<HTMLElement>(selector);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          window.requestAnimationFrame(() => el.focus());
+          setMessage(`${bad.fileName}: ${reason}.`, 'error');
+          return false;
+        }
+      }
+
+      // Fallback for advanced fields (Waktu, Tujuan kustom, etc.) -> open Drawer
+      openDrawer(bad.id, 'Detail Lanjutan');
+      setMessage(`${bad.fileName}: ${reason}.`, 'error');
+      return false;
+    },
+    [bulkItems, profile.nama, profile.namaKegiatan, getMissingReason, setMessage, openDrawer]
+  );
+
+  const handleDownload = useCallback(
+    async (kind: 'docx' | 'zip' | 'print') => {
+      setExportMenuOpen(false);
+      if (kind === 'print' && !selected.length) {
+        setMessage('Centang kunjungan yang ingin dicetak terlebih dahulu.', 'warning');
+        return;
+      }
+
+      const chosen = selected.length
+        ? bulkItems.filter((x) => selected.includes(x.id))
+        : bulkItems;
+      if (!chosen.length) return;
+
+      const hasInvalid = chosen.some((x) => Boolean(getMissingReason(x)));
+      if (hasInvalid) {
+        jumpToFirstIncomplete(chosen);
+        return;
+      }
+
+      setBusy(true);
+      setMessage(null);
+      try {
+        const payload: { item: PerjadinReportItem; sourceImage: Blob }[] = [];
+        for (let i = 0; i < chosen.length; i++) {
+          const x = chosen[i];
+          setProgress(`Menyiapkan laporan ${i + 1} dari ${chosen.length}…`);
+          await new Promise((r) => setTimeout(r, 0));
+          const bmp = await createImageBitmap(x.file);
+          const c = document.createElement('canvas');
+          try {
+            const w = Math.min(1200, bmp.width);
+            const h = Math.round((bmp.height * w) / bmp.width);
+            if (x.stampEnabled === false) {
+              c.width = w;
+              c.height = h;
+              c.getContext('2d')?.drawImage(bmp, 0, 0, w, h);
+            } else {
+              renderStampedCanvas(
+                c,
+                bmp,
+                buildStampConfig(x),
+                x.regionInfo,
+                x.activeFeature,
+                w,
+                h
+              );
+            }
+            const blob = await new Promise<Blob>((resolve, reject) =>
+              c.toBlob(
+                (b) => (b ? resolve(b) : reject(new Error('Foto gagal diproses'))),
+                'image/jpeg',
+                0.85
+              )
+            );
+            payload.push({ item: buildReport(x), sourceImage: blob });
+          } finally {
+            bmp.close();
+            c.width = c.height = 0;
+          }
+        }
+
+        if (kind === 'print') {
+          setProgress('Menyiapkan dokumen cetak…');
+          const printed = await Promise.all(
+            payload.map(async (p) => ({
+              item: p.item,
+              imageSrc: await new Promise<string>((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(String(reader.result));
+                reader.onerror = () => reject(new Error('Foto cetak gagal dibaca.'));
+                reader.readAsDataURL(p.sourceImage);
+              }),
+            }))
+          );
+          await printReports(printed);
+          return;
+        }
+
+        setProgress(kind === 'zip' ? 'Mengemas ZIP dokumen…' : 'Menyusun dokumen Word (.docx)…');
+        const blob =
+          kind === 'zip'
+            ? await generateBulkZipPerjadinDocx(payload)
+            : await generateBulkCombinedPerjadinDocx(payload);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Laporan_Perjadin_${chosen.length}.${kind === 'zip' ? 'zip' : 'docx'}`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        setMessage(
+          `${chosen.length} laporan selesai diunduh (${kind === 'zip' ? 'ZIP terpisah' : 'Word gabungan'}).`,
+          'success'
+        );
+      } catch (e) {
+        setMessage(
+          e instanceof Error ? e.message : 'Unduhan gagal. Silakan coba lagi.',
+          'error'
+        );
+      } finally {
+        setBusy(false);
+        setProgress('');
+      }
+    },
+    [selected, bulkItems, getMissingReason, jumpToFirstIncomplete, buildStampConfig, buildReport, setMessage]
+  );
+
+  const applyBulkUraian = (val: string) => {
+    if (!val || !selected.length) return;
+    if (val.startsWith('group:')) {
+      const groupId = val.replace('group:', '');
+      const grp = URAIAN_VARIATION_GROUPS.find((g) => g.id === groupId);
+      if (grp && grp.variations.length) {
+        const chosen = bulkItems.filter((x) => selected.includes(x.id));
+        chosen.forEach((item, idx) => {
+          const text = grp.variations[idx % grp.variations.length];
+          onUpdateBulkItem?.(item.id, { uraianKegiatan: text });
+        });
+        setMessage(
+          `Uraian ${chosen.length} laporan terpilih diisi variasi "${grp.label}".`,
+          'success'
+        );
+      }
+    } else {
+      const preset = URAIAN_PRESETS.find((p) => p.id === val);
+      if (preset) {
+        selected.forEach((id) => onUpdateBulkItem?.(id, { uraianKegiatan: preset.text }));
+        setMessage(`Uraian ${selected.length} laporan terpilih diisi "${preset.label}".`, 'success');
+      }
+    }
+  };
+
+  const scopeLabel = selected.length
+    ? `${selected.length} laporan dipilih`
+    : `Semua ${bulkItems.length} laporan`;
+
+  return (
+    <div className="laper-shell">
+      {/* Hidden file inputs */}
+      <input
+        ref={replacementInput}
+        type="file"
+        hidden
+        accept="image/*"
+        onChange={async (e) => {
+          const file = e.target.files?.[0];
+          const id = replacementIdRef.current || active?.id;
+          replacementIdRef.current = undefined;
+          e.target.value = '';
+          if (!file || !id) return;
+          setBusy(true);
+          try {
+            await onReplacePhoto(id, file);
+            setMessage('Foto dokumentasi berhasil diperbarui.', 'success');
+          } catch {
+            setMessage('Foto gagal diganti. Periksa format file gambar Anda.', 'error');
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
+
+      <input
+        ref={photoInput}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/*"
+        multiple
+        hidden
+        onChange={(e) => {
+          void addPhotosOnly(e.target.files);
+          e.target.value = '';
+        }}
+      />
+
+      <input
+        ref={importInput}
+        type="file"
+        accept=".xlsx,.xls,.csv"
+        hidden
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          setImportMenuOpen(false);
+          if (!f) return;
+          setBusy(true);
+          setProgress('Membaca file Excel / CSV…');
+          try {
+            const ok = await onImportSpreadsheet?.(f);
+            setMessage(
+              ok
+                ? 'Data Excel/CSV dimuat. Periksa dan lengkapi baris yang masih kurang.'
+                : 'Impor gagal. Periksa format file dan kolomnya.',
+              ok ? 'warning' : 'error'
+            );
+          } finally {
+            setBusy(false);
+            setProgress('');
+          }
+        }}
+      />
+
+      <AppHeader
+        profile={profile}
+        onChangeProfile={setProfile}
+        profileOpen={profileOpen}
+        onToggleProfile={setProfileOpen}
+        onOpenStampSettings={() => setStampSettingsOpen(true)}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        profileNameInputRef={profileNameInputRef}
+      />
+
+      <main className="workspace-container">
+        {busy && progress && (
+          <div className="busy-banner" role="status" aria-live="polite">
+            <Loader2 size={16} className="spin-icon" aria-hidden="true" />
+            <span>{progress}</span>
+          </div>
+        )}
+
+        {bulkItems.length === 0 ? (
+          <ProgressiveEmptyCanvas
+            profile={profile}
+            onChangeProfile={setProfile}
+            onUploadFiles={(files) => void uploadMixedFiles(files)}
+            onDownloadTemplate={onDownloadExcelTemplate}
+            onOpenProfile={() => {
+              setProfileOpen(true);
+              window.requestAnimationFrame(() => profileNameInputRef.current?.focus());
+            }}
+            busy={busy}
+            activityInputRef={activityInputRef}
+          />
+        ) : (
+          <div className="active-workspace" id="workspace-main">
+            <SessionContextBar
+              profile={profile}
+              onChangeProfile={setProfile}
+              activityInputRef={activityInputRef}
+              highlightActivity={showValidation}
+            />
+
+            {/* Action & Readiness Bar */}
+            <div className="action-readiness-bar">
+              <div className="bar-group-left">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={busy}
+                  onClick={() => photoInput.current?.click()}
+                >
+                  <Plus size={16} aria-hidden="true" />
+                  <span>Tambah foto</span>
+                </button>
+
+                <button
+                  ref={importTriggerRef}
+                  type="button"
+                  className="btn-secondary"
+                  disabled={busy}
+                  aria-expanded={importMenuOpen}
+                  aria-haspopup="menu"
+                  onClick={() => setImportMenuOpen((prev) => !prev)}
+                >
+                  <FileSpreadsheet size={16} aria-hidden="true" />
+                  <span>Impor Excel</span>
+                  <ChevronDown size={14} aria-hidden="true" />
+                </button>
+
+                <PortalPopover
+                  open={importMenuOpen}
+                  anchorRef={importTriggerRef}
+                  onClose={() => setImportMenuOpen(false)}
+                  minWidth={300}
+                  maxWidth={340}
+                  className="menu-popover"
+                  role="menu"
+                  ariaLabel="Menu impor Excel atau CSV"
+                >
+                  <div className="menu-popover-body">
+                    <p className="menu-popover-desc">
+                      Impor jadwal kunjungan dari Excel/CSV menjadi draf; foto bisa disusulkan kapan saja.
+                    </p>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="btn-primary btn-full"
+                      onClick={() => {
+                        setImportMenuOpen(false);
+                        importInput.current?.click();
+                      }}
+                    >
+                      <FileSpreadsheet size={15} aria-hidden="true" />
+                      <span>Pilih file Excel / CSV</span>
+                    </button>
+                    {onDownloadExcelTemplate && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="btn-secondary btn-full"
+                        onClick={() => {
+                          setImportMenuOpen(false);
+                          onDownloadExcelTemplate();
+                        }}
+                      >
+                        <Download size={15} aria-hidden="true" />
+                        <span>Unduh template Excel</span>
+                      </button>
+                    )}
+                    <span className="menu-popover-foot">Format didukung: .xlsx, .xls, .csv</span>
+                  </div>
+                </PortalPopover>
+              </div>
+
+              {/* Live Readiness Progress Bar */}
+              <div className={`readiness-meter ${allReady ? 'is-complete' : ''}`}>
+                <div className="readiness-meter-top">
+                  <span className="readiness-count">
+                    {allReady ? (
+                      <>
+                        <CheckCircle2 size={15} className="ready-check-icon" aria-hidden="true" />
+                        <strong>Semua {bulkItems.length} laporan siap diunduh</strong>
+                      </>
+                    ) : (
+                      <>
+                        <strong>{readyCount}</strong> dari <strong>{bulkItems.length}</strong> laporan siap
+                      </>
+                    )}
+                  </span>
+                  {!allReady && (
+                    <button
+                      type="button"
+                      className="btn-jump-incomplete"
+                      onClick={() => jumpToFirstIncomplete(bulkItems)}
+                    >
+                      <span>Lompat ke yang belum lengkap</span>
+                      <ArrowUpRight size={13} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+                <div
+                  className="readiness-track"
+                  role="progressbar"
+                  aria-valuenow={readyCount}
+                  aria-valuemin={0}
+                  aria-valuemax={bulkItems.length}
+                  aria-label="Progres kelengkapan laporan"
+                >
+                  <div className="readiness-fill" style={{ width: `${readyPercent}%` }} />
+                </div>
+              </div>
+
+              {/* Preview & Split Export CTA */}
+              <div className="bar-group-right">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={!active}
+                  onClick={(e) => active && openDrawer(active.id, 'Foto', e.currentTarget)}
+                >
+                  <PanelRightOpen size={16} aria-hidden="true" />
+                  <span>Pratinjau &amp; Detail</span>
+                </button>
+
+                <div className="split-export-group">
+                  <button
+                    type="button"
+                    className={`btn-primary split-main ${allReady ? 'is-ready-cta' : ''}`}
+                    disabled={busy || !bulkItems.length}
+                    onClick={() => void handleDownload('docx')}
+                  >
+                    <Download size={16} aria-hidden="true" />
+                    <span>
+                      Unduh Word{selected.length ? ` (${selected.length})` : ''}
+                    </span>
+                  </button>
+                  <button
+                    ref={exportTriggerRef}
+                    type="button"
+                    className={`btn-primary split-chevron ${allReady ? 'is-ready-cta' : ''}`}
+                    disabled={busy || !bulkItems.length}
+                    aria-expanded={exportMenuOpen}
+                    aria-haspopup="menu"
+                    aria-label="Opsi ekspor lainnya (ZIP dan Cetak)"
+                    onClick={() => setExportMenuOpen((prev) => !prev)}
+                  >
+                    <ChevronDown size={16} aria-hidden="true" />
+                  </button>
+                </div>
+
+                <PortalPopover
+                  open={exportMenuOpen}
+                  anchorRef={exportTriggerRef}
+                  onClose={() => setExportMenuOpen(false)}
+                  align="end"
+                  minWidth={250}
+                  maxWidth={280}
+                  className="menu-popover"
+                  role="menu"
+                  ariaLabel="Pilihan ekspor dan cetak"
+                >
+                  <div className="menu-popover-list">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="menu-list-item"
+                      disabled={busy || !bulkItems.length}
+                      onClick={() => void handleDownload('docx')}
+                    >
+                      <Download size={15} aria-hidden="true" />
+                      <div>
+                        <strong>Word gabungan (.docx)</strong>
+                        <small>Satu file berisi seluruh laporan</small>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="menu-list-item"
+                      disabled={busy || !bulkItems.length}
+                      onClick={() => void handleDownload('zip')}
+                    >
+                      <FolderArchive size={15} aria-hidden="true" />
+                      <div>
+                        <strong>ZIP Word terpisah (.zip)</strong>
+                        <small>Satu file .docx per kunjungan</small>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="menu-list-item"
+                      disabled={busy || !selected.length}
+                      onClick={() => void handleDownload('print')}
+                    >
+                      <Printer size={15} aria-hidden="true" />
+                      <div>
+                        <strong>Cetak laporan terpilih</strong>
+                        <small>
+                          {selected.length
+                            ? `Cetak ${selected.length} laporan yang dicentang`
+                            : 'Centang laporan di daftar dahulu'}
+                        </small>
+                      </div>
+                    </button>
+                    <div className="menu-scope-footer">Cakupan aktif: {scopeLabel}</div>
+                  </div>
+                </PortalPopover>
+              </div>
+            </div>
+
+            {/* Contextual Selection Toolbar */}
+            {selected.length > 0 && (
+              <div className="selection-bar" role="region" aria-label="Aksi kunjungan terpilih">
+                <div className="selection-count-chip">
+                  <strong>{selected.length}</strong> kunjungan dipilih
+                </div>
+
+                <div className="selection-bulk-uraian">
+                  <Sparkles size={15} className="selection-sparkle" aria-hidden="true" />
+                  <select
+                    aria-label="Isi uraian serentak untuk laporan terpilih"
+                    value=""
+                    onChange={(e) => applyBulkUraian(e.target.value)}
+                  >
+                    <option value="">Isi uraian serentak (Variasi Otomatis / Preset)…</option>
+                    <optgroup label="Variasi Otomatis (Konteks Sama, Narasi Berbeda)">
+                      {URAIAN_VARIATION_GROUPS.map((g) => (
+                        <option key={g.id} value={`group:${g.id}`}>
+                          {g.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Pengawasan Lapangan">
+                      {URAIAN_PRESETS.filter((p) => p.category === 'pengawasan').map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Pendataan Lapangan">
+                      {URAIAN_PRESETS.filter((p) => p.category === 'pendataan').map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+                </div>
+
+                <div className="selection-actions">
+                  <button
+                    type="button"
+                    className="btn-danger-ghost btn-sm"
+                    disabled={busy}
+                    onClick={() => removeWithUndo(selected)}
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                    <span>Hapus ({selected.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ghost btn-sm"
+                    onClick={() => setSelected([])}
+                  >
+                    <X size={14} aria-hidden="true" />
+                    <span>Batal pilih</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Main Spreadsheet (Desktop) / Stacked Cards (Mobile) */}
+            <VisitSpreadsheet
+              rows={bulkItems}
+              activeId={active?.id || ''}
+              selected={selected}
+              busy={busy}
+              showValidation={showValidation}
+              locationOptions={locationOptions}
+              getMissingReason={getMissingReason}
+              onToggleSelect={(id, checked) =>
+                setSelected((prev) =>
+                  checked ? [...prev, id] : prev.filter((item) => item !== id)
+                )
+              }
+              onToggleSelectAll={(checked) =>
+                setSelected(checked ? bulkItems.map((x) => x.id) : [])
+              }
+              onFocusRow={setActiveId}
+              onOpenDrawer={openDrawer}
+              onChooseReplacement={chooseReplacement}
+              onUpdateItem={(id, patch, resolve) => onUpdateBulkItem?.(id, patch, resolve)}
+              onPresetNotice={(msg) => setMessage(msg, 'success')}
+            />
+
+            {/* Mobile Sticky Bottom Action Bar (Thumb Zone) */}
+            <div className={`mobile-bottom-bar ${allReady ? 'is-complete' : ''}`} role="region" aria-label="Aksi cepat mobile">
+              <div className="mobile-bottom-progress">
+                <span className="mobile-bottom-ratio">
+                  {readyCount}/{bulkItems.length} siap
+                </span>
+                <div className="readiness-track is-thin">
+                  <div className="readiness-fill" style={{ width: `${readyPercent}%` }} />
+                </div>
+              </div>
+              {allReady ? (
+                <button
+                  type="button"
+                  className="btn-primary is-ready-cta"
+                  disabled={busy}
+                  onClick={() => void handleDownload('docx')}
+                >
+                  <Download size={16} aria-hidden="true" />
+                  <span>Unduh Word</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={busy}
+                  onClick={() => jumpToFirstIncomplete(bulkItems)}
+                >
+                  <span>Lengkapi berikutnya</span>
+                  <ArrowUpRight size={15} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* Collapsible Slide-over Drawer (Default Closed) */}
+      <VisitDrawer
+        open={drawerOpen}
+        item={active}
+        activeIndex={activeIndex}
+        totalCount={bulkItems.length}
+        tab={drawerTab}
+        onChangeTab={setDrawerTab}
+        onClose={closeDrawer}
+        onPrev={() => {
+          if (activeIndex > 0) setActiveId(bulkItems[activeIndex - 1].id);
+        }}
+        onNext={() => {
+          if (activeIndex < bulkItems.length - 1) setActiveId(bulkItems[activeIndex + 1].id);
+        }}
+        onRemove={(id) => removeWithUndo([id])}
+        onChooseReplacement={chooseReplacement}
+        onOpenStampSettings={() => setStampSettingsOpen(true)}
+        onUpdate={(patch, resolve) => active && onUpdateBulkItem?.(active.id, patch, resolve)}
+        onPresetNotice={(msg) => setMessage(msg, 'success')}
+        locationOptions={locationOptions}
+        activeStyleDef={activeStyleDef}
+        photoSrc={photoSrc}
+        photoLoading={photoLoading}
+        reportItem={active ? buildReport(active) : null}
+        missingReason={active ? getMissingReason(active) : ''}
+        busy={busy}
+      />
+
+      {/* Photostamp Settings Modal */}
+      <PhotostampSettingsModal
+        isOpen={stampSettingsOpen}
+        onClose={() => setStampSettingsOpen(false)}
+        currentConfig={active ? buildStampConfig(active) : globalStampConfig}
+        activeItem={active}
+        onSave={(settings) => {
+          onUpdateGlobalStampConfig?.(settings);
+          const pName =
+            STAMP_THEME_PRESETS.find((p) => p.id === settings.themePreset)?.name || 'Kustom';
+          const sName =
+            STAMP_STYLES.find((s) => s.id === settings.stampStyle)?.name || 'Stempel';
+          setMessage(`Gaya photostamp disimpan: ${sName} (${pName}).`, 'success');
+        }}
+      />
+
+      {/* Magnetic Full-Window Drop Overlay */}
+      <MagneticDropOverlay visible={dragActive} />
+
+      {/* Permanently Mounted Floating Toast Container */}
+      <ToastViewport
+        notice={notice}
+        onDismiss={dismiss}
+        onAction={triggerAction}
+        onPause={pause}
+        onResume={resume}
+      />
+    </div>
+  );
 }

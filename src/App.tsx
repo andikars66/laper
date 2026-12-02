@@ -938,7 +938,7 @@ export default function App() {
   }, [appMode, activeBulkItem, regionInfo, config.tagStr]);
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
+    <div className={appMode === 'perjadin' ? 'min-h-screen flex flex-col' : 'min-h-screen bg-zinc-950 text-zinc-100 flex flex-col'}>
       {/* Hidden File Inputs */}
       <input
         ref={fileInputRef}
@@ -981,10 +981,26 @@ export default function App() {
             if (previous) URL.revokeObjectURL(previous.thumbUrl);
           }}
           locationOptions={reportLocationOptions}
-          onRemovePhotos={(ids) => {
-            bulkItems.filter(item => ids.includes(item.id)).forEach(item => URL.revokeObjectURL(item.thumbUrl));
+          onRemovePhotos={(ids, options) => {
+            if (!options?.deferRevoke) {
+              bulkItems.filter(item => ids.includes(item.id)).forEach(item => URL.revokeObjectURL(item.thumbUrl));
+            }
             setBulkItems(prev => prev.filter(item => !ids.includes(item.id)));
             if (activeBulkId && ids.includes(activeBulkId)) setActiveBulkId(null);
+          }}
+          onRestorePhotos={(entries) => {
+            setBulkItems(prev => {
+              const next = [...prev];
+              const existingIds = new Set(next.map(i => i.id));
+              const sorted = [...entries].sort((a, b) => a.index - b.index);
+              for (const { item, index } of sorted) {
+                if (existingIds.has(item.id)) continue;
+                const clampedIndex = Math.max(0, Math.min(index, next.length));
+                next.splice(clampedIndex, 0, item);
+                existingIds.add(item.id);
+              }
+              return next;
+            });
           }}
           onAddPhotos={handleAddBulkFiles}
           activeSinglePhotoBlob={currentStampedBlob}
