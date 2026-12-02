@@ -1,6 +1,10 @@
-import { CalendarDays, Clock3, ChevronDown } from 'lucide-react';
+import { CalendarDays, Clock3, ChevronDown, ChevronRight } from 'lucide-react';
 import React, { useState, useEffect, useRef, useId } from 'react';
 import { toIsoDateValue, toIsoTimeValue } from '../spatial';
+import { PortalPopover } from './PortalPopover';
+import { searchLocations, type LocationOption } from '../locationSearch';
+
+export type { LocationOption } from '../locationSearch';
 
 export function DateTimeField({
   kind,
@@ -11,6 +15,8 @@ export function DateTimeField({
   onFocus,
   onInputKeyDown,
   dataTableInput,
+  invalid,
+  describedBy,
 }: {
   kind: 'date' | 'time';
   label: string;
@@ -20,12 +26,16 @@ export function DateTimeField({
   onFocus?: () => void;
   onInputKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
   dataTableInput?: string;
+  invalid?: boolean;
+  describedBy?: string;
 }) {
   const picker = useRef<HTMLInputElement>(null);
   const control = (
     <div className="typed-picker">
       <input
         aria-label={label}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
         data-table-input={dataTableInput}
         type="text"
         value={value}
@@ -34,7 +44,7 @@ export function DateTimeField({
         spellCheck={false}
         placeholder={kind === 'date' ? (hideLabel ? 'YYYY-MM-DD' : 'YYYY-MM-DD atau DD/MM/YYYY') : 'HH:MM:SS'}
         onFocus={onFocus}
-        onChange={e => onChange(e.target.value)}
+        onChange={(e) => onChange(e.target.value)}
         onKeyDown={onInputKeyDown}
       />
       <button
@@ -50,29 +60,32 @@ export function DateTimeField({
           }
         }}
       >
-        {kind === 'date' ? <CalendarDays size={16} /> : <Clock3 size={16} />}
+        {kind === 'date' ? <CalendarDays size={16} aria-hidden="true" /> : <Clock3 size={16} aria-hidden="true" />}
       </button>
       <input
         ref={picker}
         tabIndex={-1}
-        aria-label={`${label} picker`}
+        aria-hidden="true"
         type={kind}
         step={kind === 'time' ? 1 : undefined}
         value={kind === 'date' ? toIsoDateValue(value) : toIsoTimeValue(value)}
-        onChange={e => onChange(e.target.value)}
+        onChange={(e) => onChange(e.target.value)}
       />
     </div>
   );
-  return hideLabel ? control : <label>{label}{control}</label>;
+  return hideLabel ? control : <label className="field-label-stack"><span>{label}</span>{control}</label>;
 }
 
 export function DayField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (!open) return;
     const dismiss = (event: Event) => {
-      if (event.target instanceof Node && !container.current?.contains(event.target)) setOpen(false);
+      if (event.target instanceof Node && !container.current?.contains(event.target)) {
+        setOpen(false);
+      }
     };
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false);
@@ -86,30 +99,38 @@ export function DayField({ value, onChange }: { value: string; onChange: (v: str
       document.removeEventListener('keydown', escape);
     };
   }, [open]);
+
   return (
     <div ref={container} className="day-field">
-      <label>
-        Hari
+      <label className="field-label-stack">
+        <span>Hari</span>
         <div className="typed-picker">
           <input
             aria-label="Hari"
             value={value}
-            onChange={e => onChange(e.target.value)}
-            onKeyDown={e => {
+            onChange={(e) => onChange(e.target.value)}
+            onKeyDown={(e) => {
               if (e.key === 'Escape') setOpen(false);
             }}
           />
-          <button type="button" aria-label="Pilih hari" aria-expanded={open} onClick={() => setOpen(!open)}>
-            <ChevronDown size={16} />
+          <button
+            type="button"
+            aria-label="Pilih hari"
+            aria-expanded={open}
+            onClick={() => setOpen((prev) => !prev)}
+          >
+            <ChevronDown size={16} aria-hidden="true" />
           </button>
         </div>
       </label>
       {open && (
-        <div className="day-options">
-          {['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'].map(day => (
+        <div className="day-options" role="listbox" aria-label="Pilihan hari">
+          {['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'].map((day) => (
             <button
               key={day}
               type="button"
+              role="option"
+              aria-selected={value.toLowerCase() === day.toLowerCase()}
               onClick={() => {
                 onChange(day);
                 setOpen(false);
@@ -124,9 +145,6 @@ export function DayField({ value, onChange }: { value: string; onChange: (v: str
   );
 }
 
-export type { LocationOption } from '../locationSearch';
-import { searchLocations, type LocationOption } from '../locationSearch';
-
 export function LocationField({
   value,
   resolvedLabel,
@@ -134,10 +152,12 @@ export function LocationField({
   onChange,
   label = 'Lokasi',
   hideLabel,
-  placeholder = 'Nama wilayah, konteks desa/kecamatan, atau ID',
+  placeholder = 'Cari desa, kecamatan, atau SLS…',
   onFocus,
   onInputKeyDown,
   dataTableInput,
+  invalid,
+  describedBy,
 }: {
   value: string;
   resolvedLabel?: string;
@@ -149,18 +169,21 @@ export function LocationField({
   onFocus?: () => void;
   onInputKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
   dataTableInput?: string;
+  invalid?: boolean;
+  describedBy?: string;
 }) {
   const uid = useId();
   const listboxId = `location-results-${uid}`;
-  const containerRef = useRef<HTMLDivElement>(null);
-  const selected = options.find(o => o.id === value || o.id.split(':')[1] === value);
-  const display = selected ? selected.target.displayLabel : (resolvedLabel || value);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const selected = options.find((o) => o.id === value || o.id.split(':')[1] === value);
+  const display = selected ? selected.target.displayLabel : resolvedLabel || value;
   const [text, setText] = useState(display);
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(-1);
   const [limit, setLimit] = useState(12);
   const [scope, setScope] = useState<LocationOption>();
   const committedRef = useRef(display);
+  const interactingWithPortalRef = useRef(false);
 
   useEffect(() => {
     setText(display);
@@ -180,11 +203,21 @@ export function LocationField({
     onChange(o.id);
   };
 
+  const commitTypedText = () => {
+    if (text !== committedRef.current) {
+      committedRef.current = text;
+      onChange(text);
+    }
+  };
+
   const inputEl = (
     <input
+      ref={inputRef}
       role="combobox"
       aria-label={hideLabel ? label : undefined}
-      aria-expanded={open}
+      aria-invalid={invalid || undefined}
+      aria-describedby={describedBy}
+      aria-expanded={open && !!(text || scope)}
       aria-controls={listboxId}
       aria-autocomplete="list"
       aria-activedescendant={index >= 0 ? `location-option-${uid}-${index}` : undefined}
@@ -198,31 +231,33 @@ export function LocationField({
         onFocus?.();
         if (!hideLabel || !isResolved) setOpen(true);
       }}
-      onChange={e => {
+      onChange={(e) => {
         setText(e.target.value);
         setOpen(true);
         setIndex(-1);
         setLimit(12);
       }}
-      onBlur={e => {
-        if (!containerRef.current?.contains(e.relatedTarget as Node)) {
-          setOpen(false);
-          if (text !== committedRef.current) {
-            committedRef.current = text;
-            onChange(text);
-          }
+      onBlur={() => {
+        if (interactingWithPortalRef.current) {
+          interactingWithPortalRef.current = false;
+          return;
         }
+        setOpen(false);
+        commitTypedText();
       }}
-      onKeyDown={e => {
+      onKeyDown={(e) => {
+        if ((e.ctrlKey || e.metaKey) && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+          setOpen(false);
+          commitTypedText();
+          onInputKeyDown?.(e);
+          return;
+        }
         if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) {
           if (open && index >= 0 && matches[index]) {
             choose(matches[index]);
           } else {
             setOpen(false);
-            if (text !== committedRef.current) {
-              committedRef.current = text;
-              onChange(text);
-            }
+            commitTypedText();
           }
           onInputKeyDown?.(e);
           return;
@@ -230,15 +265,18 @@ export function LocationField({
         if (e.key === 'ArrowDown') {
           e.preventDefault();
           setOpen(true);
-          setIndex(i => Math.min(i + 1, matches.length - 1));
+          setIndex((i) => Math.min(i + 1, matches.length - 1));
         }
         if (e.key === 'ArrowUp') {
           e.preventDefault();
           setOpen(true);
-          setIndex(i => Math.max(0, i - 1));
+          setIndex((i) => Math.max(0, i - 1));
         }
         if (e.key === 'Escape') {
-          setOpen(false);
+          if (open) {
+            e.stopPropagation();
+            setOpen(false);
+          }
         }
         if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
           e.preventDefault();
@@ -255,42 +293,72 @@ export function LocationField({
     />
   );
 
+  const shouldShowPopover = open && Boolean(text || scope);
+
   return (
-    <div ref={containerRef} className="location-field">
+    <div className="location-field">
       {scope && (
         <div className="location-scope">
-          Dalam {scope.label}
+          <span>Dalam <strong>{scope.label}</strong></span>
           <button
             type="button"
+            className="btn-link-sm"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              interactingWithPortalRef.current = true;
+            }}
             onClick={() => {
               setScope(undefined);
               setText('');
               setOpen(true);
+              inputRef.current?.focus();
             }}
           >
             Hapus filter
           </button>
         </div>
       )}
-      {hideLabel ? inputEl : <label>{label}{inputEl}</label>}
-      {open && (text || scope) && (
-        <div id={listboxId} role="listbox" className="location-results">
+      {hideLabel ? inputEl : <label className="field-label-stack"><span>{label}</span>{inputEl}</label>}
+      <PortalPopover
+        open={shouldShowPopover}
+        anchorRef={inputRef}
+        onClose={() => {
+          setOpen(false);
+          commitTypedText();
+        }}
+        minWidth={300}
+        maxWidth={400}
+        matchAnchorWidth
+        className="location-results-popover"
+        id={listboxId}
+        role="listbox"
+        ariaLabel="Hasil pencarian wilayah"
+      >
+        <div
+          className="location-results-inner"
+          onMouseDown={() => {
+            interactingWithPortalRef.current = true;
+          }}
+        >
           <p className="location-count">
-            {result.suggestion ? 'Saran nama — pilih untuk memastikan wilayah' : `${result.options.length} wilayah ditemukan`}
+            {result.suggestion
+              ? 'Saran nama — pilih untuk memastikan wilayah'
+              : `${result.options.length} wilayah ditemukan`}
           </p>
           {matches.map((o, i) => (
-            <div key={o.id} className="location-result">
+            <div key={o.id} className="location-result-item">
               <button
                 type="button"
                 role="option"
                 aria-selected={i === index}
                 id={`location-option-${uid}-${i}`}
-                onMouseDown={e => e.preventDefault()}
+                className={`location-option-btn ${i === index ? 'is-active' : ''}`}
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => choose(o)}
               >
-                {o.label}
-                <small>{o.sublabel}</small>
-                <small>
+                <span className="location-option-main">{o.label}</span>
+                <span className="location-option-meta">
+                  {o.sublabel} ·{' '}
                   {o.level === 'sls'
                     ? `${o.children} SubSLS`
                     : o.level === 'desa'
@@ -298,34 +366,47 @@ export function LocationField({
                       : o.level === 'kecamatan'
                         ? 'Kecamatan'
                         : 'SubSLS'}
-                </small>
+                </span>
               </button>
               {o.children > 0 && o.level !== 'subsls' && (
                 <button
                   type="button"
-                  className="browse-location"
-                  onMouseDown={e => e.preventDefault()}
+                  className="browse-location-btn"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
                     setScope(o);
                     setText('');
                     setIndex(-1);
                     setLimit(12);
                     setOpen(true);
+                    inputRef.current?.focus();
                   }}
                 >
-                  {o.level === 'sls' ? 'Lihat SubSLS' : o.level === 'desa' ? 'Lihat SLS' : 'Lihat desa / SLS'} →
+                  <span>
+                    {o.level === 'sls' ? 'Lihat SubSLS' : o.level === 'desa' ? 'Lihat SLS' : 'Lihat desa / SLS'}
+                  </span>
+                  <ChevronRight size={13} aria-hidden="true" />
                 </button>
               )}
             </div>
           ))}
-          {!matches.length && <p>Wilayah belum ditemukan. Periksa tingkat wilayah atau tambahkan konteks desa/kecamatan.</p>}
+          {!matches.length && (
+            <p className="location-empty-msg">
+              Wilayah belum ditemukan. Periksa tingkat wilayah atau tambahkan konteks desa/kecamatan.
+            </p>
+          )}
           {result.options.length > limit && (
-            <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => setLimit(n => n + 24)}>
+            <button
+              type="button"
+              className="location-more-btn"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setLimit((n) => n + 24)}
+            >
               Lihat hasil lainnya ({result.options.length - limit})
             </button>
           )}
         </div>
-      )}
+      </PortalPopover>
     </div>
   );
 }

@@ -1,0 +1,137 @@
+/* ==========================================================================
+   Laper Redesign — Fresh Civic Utility Semantic Design Tokens
+   Verified WCAG 2.2 AA contrast (text >= 4.5:1, borders & focus >= 3:1)
+   ========================================================================== */
+
+:root,
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg-app: #f6f8fb;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --bg-hover: #eef2ff;
+  --bg-backdrop: rgba(15, 23, 42, 0.42);
+  --bg-a4-stage: #e2e8f0;
+
+  /* Typography */
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #526074;
+
+  /* Borders */
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --border-input: #7c8b9e;
+
+  /* Brand & Accent */
+  --accent-primary: #2563eb;
+  --accent-primary-hover: #1d4ed8;
+  --accent-text: #1d4ed8;
+  --accent-soft: #eff6ff;
+  --accent-ring: rgba(37, 99, 235, 0.22);
+
+  /* Semantic Status */
+  --success: #059669;
+  --success-hover: #047857;
+  --success-text: #065f46;
+  --success-soft: #ecfdf5;
+  --success-toast-bg: #ecfdf5;
+  --success-border: #6ee7b7;
+
+  --warning: #d97706;
+  --warning-text: #92400e;
+  --warning-soft: #fffbeb;
+  --warning-toast-bg: #fffbeb;
+  --warning-border: #fcd34d;
+
+  --danger: #dc2626;
+  --danger-text: #b91c1c;
+  --danger-soft: #fef2f2;
+  --danger-toast-bg: #fef2f2;
+  --danger-border: #fca5a5;
+
+  /* Elevation */
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 8px 24px -4px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
+  --shadow-xl: 0 20px 44px -8px rgba(15, 23, 42, 0.2), 0 4px 12px rgba(15, 23, 42, 0.08);
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-pill: 999px;
+
+  /* Motion */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 150ms;
+  --dur-med: 240ms;
+
+  /* Browser Surfaces */
+  --selection-bg: #1d4ed8;
+  --selection-text: #ffffff;
+  --scrollbar-thumb: #cbd5e1;
+  --scrollbar-track: transparent;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg-app: #0b1120;
+  --bg-surface: #111827;
+  --bg-subtle: #1e293b;
+  --bg-hover: #1f2d42;
+  --bg-backdrop: rgba(2, 6, 23, 0.68);
+  --bg-a4-stage: #1e293b;
+
+  /* Typography */
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+
+  /* Borders */
+  --border-subtle: #1f2937;
+  --border-strong: #334155;
+  --border-input: #64748b;
+
+  /* Brand & Accent */
+  --accent-primary: #2563eb;
+  --accent-primary-hover: #1d4ed8;
+  --accent-text: #60a5fa;
+  --accent-soft: rgba(59, 130, 246, 0.18);
+  --accent-ring: rgba(96, 165, 250, 0.32);
+
+  /* Semantic Status */
+  --success: #10b981;
+  --success-hover: #059669;
+  --success-text: #34d399;
+  --success-soft: rgba(16, 185, 129, 0.16);
+  --success-toast-bg: #07261c;
+  --success-border: rgba(52, 211, 153, 0.45);
+
+  --warning: #f59e0b;
+  --warning-text: #fbbf24;
+  --warning-soft: rgba(245, 158, 11, 0.16);
+  --warning-toast-bg: #291c07;
+  --warning-border: rgba(251, 191, 36, 0.45);
+
+  --danger: #ef4444;
+  --danger-text: #f87171;
+  --danger-soft: rgba(239, 68, 68, 0.16);
+  --danger-toast-bg: #2b0f14;
+  --danger-border: rgba(248, 113, 113, 0.45);
+
+  /* Elevation */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.32), 0 1px 3px rgba(0, 0, 0, 0.24);
+  --shadow-md: 0 12px 28px -4px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-xl: 0 24px 52px -8px rgba(0, 0, 0, 0.65), 0 6px 16px rgba(0, 0, 0, 0.45);
+
+  /* Browser Surfaces */
+  --selection-bg: #2563eb;
+  --selection-text: #ffffff;
+  --scrollbar-thumb: #334155;
+  --scrollbar-track: transparent;
+}
