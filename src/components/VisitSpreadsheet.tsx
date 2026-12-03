@@ -5,7 +5,7 @@ import {
   Eye,
   ImagePlus,
   Sparkles,
-  Camera,
+  Pencil,
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
@@ -404,35 +404,65 @@ export function VisitSpreadsheet({
                     />
                   </td>
 
-                  {/* 2. Dokumentasi (Thumbnail-only photo picker + file identity) */}
+                  {/* 2. Dokumentasi (Thumbnail previews photo; corner pencil replaces photo) */}
                   <td className="col-doc">
                     <div className="doc-cell">
-                      <button
-                        type="button"
-                        data-table-input={`photo-${rowIndex}`}
-                        className={`thumb-trigger ${x.photoMissing ? 'is-missing' : ''}`}
-                        aria-label={`${x.photoMissing ? 'Tambah' : 'Ganti'} foto ${x.fileName}`}
-                        title={x.photoMissing ? 'Klik untuk menambah foto' : 'Klik untuk mengganti foto'}
-                        disabled={busy}
-                        onClick={() => {
-                          onFocusRow(x.id);
-                          onChooseReplacement(x.id);
-                        }}
-                      >
-                        {x.thumbUrl ? (
-                          <>
-                            <img src={x.thumbUrl} alt="" />
-                            <span className="thumb-hover-badge" aria-hidden="true">
-                              <Camera size={14} />
+                      <div className="thumb-wrap">
+                        <button
+                          type="button"
+                          data-table-input={`photo-${rowIndex}`}
+                          className={`thumb-trigger ${x.photoMissing ? 'is-missing' : ''}`}
+                          aria-label={
+                            x.photoMissing
+                              ? `Tambah foto ${x.fileName}`
+                              : `Pratinjau foto ${x.fileName}`
+                          }
+                          title={
+                            x.photoMissing
+                              ? 'Klik untuk menambah foto'
+                              : 'Klik untuk pratinjau foto'
+                          }
+                          disabled={busy && x.photoMissing}
+                          onClick={(e) => {
+                            if (x.photoMissing || !x.thumbUrl) {
+                              onFocusRow(x.id);
+                              onChooseReplacement(x.id);
+                            } else {
+                              onOpenDrawer(x.id, 'Foto', e.currentTarget);
+                            }
+                          }}
+                        >
+                          {x.thumbUrl ? (
+                            <>
+                              <img src={x.thumbUrl} alt="" />
+                              <span className="thumb-hover-badge" aria-hidden="true">
+                                <Eye size={14} />
+                              </span>
+                            </>
+                          ) : (
+                            <span className="thumb-empty">
+                              <ImagePlus size={16} aria-hidden="true" />
+                              <span>Tambah foto</span>
                             </span>
-                          </>
-                        ) : (
-                          <span className="thumb-empty">
-                            <ImagePlus size={16} aria-hidden="true" />
-                            <span>Tambah foto</span>
-                          </span>
+                          )}
+                        </button>
+
+                        {!x.photoMissing && x.thumbUrl && (
+                          <button
+                            type="button"
+                            className="thumb-edit-btn"
+                            aria-label={`Ganti foto ${x.fileName}`}
+                            title="Ganti foto"
+                            disabled={busy}
+                            onClick={() => {
+                              onFocusRow(x.id);
+                              onChooseReplacement(x.id);
+                            }}
+                          >
+                            <Pencil size={11} aria-hidden="true" />
+                          </button>
                         )}
-                      </button>
+                      </div>
 
                       <div className="doc-meta">
                         <span className="doc-filename" title={x.fileName}>

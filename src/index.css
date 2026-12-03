@@ -1077,17 +1077,24 @@
 .doc-cell {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 11px;
   min-width: 0;
   width: 100%;
-  min-height: 38px;
+  min-height: 40px;
+}
+
+.thumb-wrap {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  flex: none;
 }
 
 .thumb-trigger {
   position: relative;
-  width: 40px;
-  height: 40px;
-  min-width: 40px;
+  width: 100%;
+  height: 100%;
   padding: 0;
   border-radius: 8px;
   border: 1px solid var(--border-strong);
@@ -1101,7 +1108,12 @@
 
 .thumb-trigger:hover:not(:disabled) {
   border-color: var(--accent-primary);
-  transform: scale(1.04);
+  transform: scale(1.03);
+}
+
+.thumb-trigger:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
 }
 
 .thumb-trigger img {
@@ -1125,6 +1137,42 @@
 .thumb-trigger:hover .thumb-hover-badge,
 .thumb-trigger:focus-visible .thumb-hover-badge {
   opacity: 1;
+}
+
+.thumb-edit-btn {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  z-index: 2;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1.5px solid var(--bg-surface);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-xs);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease, transform var(--dur-fast) ease,
+    border-color var(--dur-fast) ease;
+}
+
+.thumb-edit-btn:hover:not(:disabled) {
+  background: var(--accent-primary);
+  color: #ffffff;
+  transform: scale(1.08);
+}
+
+.thumb-edit-btn:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.thumb-edit-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .thumb-trigger.is-missing {
@@ -2964,12 +3012,43 @@ dialog.stamp-settings-dialog[open] {
   .visit-table tbody td.col-check {
     grid-column: 1;
     grid-row: 1;
-    padding-top: 11px;
+    padding-top: 19px;
   }
 
   .visit-table tbody td.col-doc {
     grid-column: 2;
     grid-row: 1;
+  }
+
+  .doc-cell {
+    gap: 16px;
+    padding-bottom: 4px;
+  }
+
+  .thumb-wrap {
+    width: 56px;
+    height: 56px;
+    min-width: 56px;
+  }
+
+  .thumb-trigger {
+    border-radius: 10px;
+  }
+
+  .thumb-edit-btn {
+    right: -10px;
+    bottom: -8px;
+    width: 30px;
+    height: 30px;
+    border-width: 2px;
+    background: var(--accent-primary);
+    color: #ffffff;
+    box-shadow: var(--shadow-md);
+  }
+
+  .thumb-edit-btn svg {
+    width: 13px;
+    height: 13px;
   }
 
   .visit-table tbody td.col-status {
@@ -3111,9 +3190,31 @@ dialog.stamp-settings-dialog[open] {
     padding: 14px;
   }
 
+  .visit-table tbody td.col-check {
+    padding-top: 21px;
+  }
+
   .visit-table tbody td.col-doc {
     grid-column: 2;
     grid-row: 1;
+  }
+
+  .thumb-wrap {
+    width: 60px;
+    height: 60px;
+    min-width: 60px;
+  }
+
+  .thumb-edit-btn {
+    width: 32px;
+    height: 32px;
+    right: -10px;
+    bottom: -8px;
+  }
+
+  .thumb-edit-btn svg {
+    width: 14px;
+    height: 14px;
   }
 
   .visit-table tbody td.col-status {
