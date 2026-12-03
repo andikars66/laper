@@ -394,55 +394,6 @@ export function PerjadinWorkspace({
     [onSortItems, bulkItems.length, sortState, buildSortComparator]
   );
 
-  // Auto-sort ascending by date once every visit has a complete, valid date
-  const allDatesFilled = useMemo(
-    () =>
-      bulkItems.length >= 2 &&
-      bulkItems.every((item) => parseCompleteDateTimestamp(item.dateStr) !== null),
-    [bulkItems, parseCompleteDateTimestamp]
-  );
-  const prevAllDatesFilledRef = useRef(false);
-  const bulkItemsRef = useRef(bulkItems);
-  bulkItemsRef.current = bulkItems;
-
-  useEffect(() => {
-    const wasFilled = prevAllDatesFilledRef.current;
-
-    if (!allDatesFilled) {
-      prevAllDatesFilledRef.current = false;
-      return;
-    }
-
-    if (busy || !onSortItems) return;
-    if (wasFilled) return;
-
-    const timer = window.setTimeout(() => {
-      const current = bulkItemsRef.current;
-      if (
-        current.length < 2 ||
-        !current.every((item) => parseCompleteDateTimestamp(item.dateStr) !== null)
-      ) {
-        return;
-      }
-
-      prevAllDatesFilledRef.current = true;
-      const comparator = buildSortComparator('date', 'asc');
-      const sorted = [...current].sort(comparator);
-      const orderChanged = sorted.some((item, idx) => item.id !== current[idx]?.id);
-
-      if (orderChanged) {
-        onSortItems(comparator);
-        setMessage(
-          'Semua tanggal terisi — daftar diurutkan otomatis (terlama ke terbaru).',
-          'success'
-        );
-      }
-      setSortState({ key: 'date', direction: 'asc' });
-    }, 220);
-
-    return () => window.clearTimeout(timer);
-  }, [allDatesFilled, busy, onSortItems, buildSortComparator, parseCompleteDateTimestamp, setMessage]);
-
   const buildReport = useCallback(
     (x: BulkPhotoItem): PerjadinReportItem => {
       const hasDate = Boolean(x.dateStr?.trim());
