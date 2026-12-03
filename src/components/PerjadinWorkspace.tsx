@@ -48,6 +48,7 @@ import { ToastViewport } from './ToastViewport';
 import { MagneticDropOverlay } from './MagneticDropOverlay';
 import { PortalPopover } from './PortalPopover';
 import { ShortcutHelpModal } from './ShortcutHelpModal';
+import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 
 export interface RestorableItem {
   item: BulkPhotoItem;
@@ -102,6 +103,7 @@ export function PerjadinWorkspace({
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('Foto');
   const [stampSettingsOpen, setStampSettingsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [pendingDeleteIds, setPendingDeleteIds] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [sortState, setSortState] = useState<VisitSortState | null>(null);
   const [showValidation, setShowValidation] = useState(false);
@@ -137,6 +139,13 @@ export function PerjadinWorkspace({
   }, [bulkItems, activeId]);
 
   const active = activeIndex >= 0 ? bulkItems[activeIndex] : undefined;
+  const pendingDeleteItems = useMemo(
+    () =>
+      pendingDeleteIds.length
+        ? bulkItems.filter((x) => pendingDeleteIds.includes(x.id))
+        : [],
+    [bulkItems, pendingDeleteIds]
+  );
   const activeStyleDef =
     STAMP_STYLES.find(
       (s) => s.id === (active?.stampStyle || globalStampConfig.stampStyle || 'modern-card')
@@ -157,6 +166,7 @@ export function PerjadinWorkspace({
       setDrawerOpen(false);
       setShowValidation(false);
       setSortState(null);
+      setPendingDeleteIds([]);
       lastSelectedIdRef.current = null;
     }
   }, [bulkItems]);
@@ -947,13 +957,17 @@ export function PerjadinWorkspace({
       const inText = isTextEditable(activeEl);
 
       // 1. Toggle Shortcut Help Modal: Ctrl/Cmd + / (anywhere) or ? (outside text inputs)
-      if ((mod && !e.altKey && (e.key === '/' || e.code === 'Slash')) || (!mod && !e.altKey && e.key === '?' && !inText && !stampSettingsOpen)) {
+      if (
+        !pendingDeleteIds.length &&
+        ((mod && !e.altKey && (e.key === '/' || e.code === 'Slash')) ||
+          (!mod && !e.altKey && e.key === '?' && !inText && !stampSettingsOpen))
+      ) {
         e.preventDefault();
         setShortcutsOpen((prev) => !prev);
         return;
       }
 
-      if (shortcutsOpen || stampSettingsOpen) return;
+      if (shortcutsOpen || stampSettingsOpen || pendingDeleteIds.length > 0) return;
 
       // 2. Undo delete buffer: Ctrl/Cmd + Z (outside text inputs)
       if (mod && !e.shiftKey && !e.altKey && key === 'z') {
@@ -1021,7 +1035,7 @@ export function PerjadinWorkspace({
         return;
       }
 
-      // 8. Delete active row (works even inside inputs with Ctrl/Cmd + Delete; plain Delete outside inputs)
+      // 8. Request delete confirmation for active/selected rows (works even inside inputs with Ctrl/Cmd + Delete)
       if (
         (mod && !e.altKey && e.key === 'Delete') ||
         (!mod && !e.altKey && !e.shiftKey && e.key === 'Delete' && !inText && !drawerOpen)
@@ -1031,7 +1045,7 @@ export function PerjadinWorkspace({
         const targets =
           !inText && selected.length > 0 ? selected : active ? [active.id] : [];
         if (targets.length > 0) {
-          removeWithUndo(targets);
+          setPendingDeleteIds(targets);
         }
         return;
       }
@@ -1094,6 +1108,7 @@ export function PerjadinWorkspace({
   }, [
     shortcutsOpen,
     stampSettingsOpen,
+    pendingDeleteIds.length,
     triggerAction,
     bulkItems,
     busy,
@@ -1106,7 +1121,6 @@ export function PerjadinWorkspace({
     active,
     activeIndex,
     selected,
-    removeWithUndo,
     handleToggleSelect,
     profileOpen,
     importMenuOpen,
@@ -1503,7 +1517,7 @@ export function PerjadinWorkspace({
                     type="button"
                     className="btn-danger-ghost btn-sm"
                     disabled={busy}
-                    onClick={() => removeWithUndo(selected)}
+                    onClick={() => setPendingDeleteIds([...selected])}
                   >
                     <Trash2 size={14} aria-hidden="true" />
                     <span>Hapus ({selected.length})</span>
@@ -1593,7 +1607,7 @@ export function PerjadinWorkspace({
         onNext={() => {
           if (activeIndex < bulkItems.length - 1) setActiveId(bulkItems[activeIndex + 1].id);
         }}
-        onRemove={(id) => removeWithUndo([id])}
+        onRemove={(id) => setPendingDeleteIds([id])}
         onChooseReplacement={chooseReplacement}
         onOpenStampSettings={() => setStampSettingsOpen(true)}
         onUpdate={(patch, resolve) => active && onUpdateBulkItem?.(active.id, patch, resolve)}
@@ -1625,6 +1639,17 @@ export function PerjadinWorkspace({
 
       {/* Keyboard Shortcuts Help Modal */}
       <ShortcutHelpModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+
+      {/* Styled Delete Confirmation Modal */}
+      <ConfirmDeleteModal
+        items={pendingDeleteItems}
+        onCancel={() => setPendingDeleteIds([])}
+        onConfirm={() => {
+          const ids = pendingDeleteIds;
+          setPendingDeleteIds([]);
+          removeWithUndo(ids);
+        }}
+      />
 
       {/* Magnetic Full-Window Drop Overlay */}
       <MagneticDropOverlay visible={dragActive} />
