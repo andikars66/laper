@@ -26,7 +26,7 @@ import {
 } from '../motionPresets';
 
 export type DrawerTab = 'Foto' | 'Laporan A4' | 'Detail Lanjutan';
-export type VisitSortKey = 'date' | 'location';
+export type VisitSortKey = 'fileName' | 'date' | 'location';
 export type VisitSortDirection = 'asc' | 'desc';
 export interface VisitSortState {
   key: VisitSortKey;
@@ -831,6 +831,11 @@ export function VisitSpreadsheet({
     );
   };
 
+  const fileNameSortNextLabel =
+    sortState?.key === 'fileName' && sortState.direction === 'asc'
+      ? 'Urutkan nama file Z ke A'
+      : 'Urutkan nama file A ke Z';
+
   const dateSortNextLabel =
     sortState?.key === 'date' && sortState.direction === 'asc'
       ? 'Urutkan tanggal terbaru ke terlama'
@@ -858,7 +863,19 @@ export function VisitSpreadsheet({
                   onChange={(e) => onToggleSelectAll(e.target.checked)}
                 />
               </th>
-              <th className="col-doc" scope="col">Dokumentasi</th>
+              <th className="col-doc col-sortable" scope="col" aria-sort={getAriaSort('fileName')}>
+                <button
+                  type="button"
+                  className={`th-sort-btn ${sortState?.key === 'fileName' ? 'is-active' : ''}`}
+                  aria-label={fileNameSortNextLabel}
+                  title={fileNameSortNextLabel}
+                  disabled={busy || rows.length < 2}
+                  onClick={() => onSort('fileName')}
+                >
+                  <span>Dokumentasi</span>
+                  {renderSortIcon('fileName')}
+                </button>
+              </th>
               <th className="col-date col-sortable" scope="col" aria-sort={getAriaSort('date')}>
                 <button
                   type="button"

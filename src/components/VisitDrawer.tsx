@@ -85,13 +85,18 @@ export function VisitDrawer({
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
-  // Focus trap & Escape dismiss for WCAG 2.2 AA dialog compliance
+  // Focus close button ONLY when drawer initially opens (never steal focus while typing)
   useEffect(() => {
     if (!open) return;
-
     const raf = window.requestAnimationFrame(() => {
       closeBtnRef.current?.focus();
     });
+    return () => window.cancelAnimationFrame(raf);
+  }, [open]);
+
+  // Focus trap, Escape dismiss, and drawer navigation shortcuts
+  useEffect(() => {
+    if (!open) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -146,7 +151,6 @@ export function VisitDrawer({
 
     document.addEventListener('keydown', handleKeyDown);
     return () => {
-      window.cancelAnimationFrame(raf);
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [open, onClose, activeIndex, totalCount, onPrev, onNext, onChangeTab]);

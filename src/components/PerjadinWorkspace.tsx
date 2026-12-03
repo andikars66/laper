@@ -365,7 +365,20 @@ export function PerjadinWorkspace({
         return aLoc.localeCompare(bLoc, 'id', { numeric: true, sensitivity: 'base' }) * factor;
       };
 
+      const compareFileNames = (a: BulkPhotoItem, b: BulkPhotoItem, factor: number): number =>
+        a.fileName.localeCompare(b.fileName, 'id', { numeric: true, sensitivity: 'base' }) * factor;
+
       return (a: BulkPhotoItem, b: BulkPhotoItem): number => {
+        if (key === 'fileName') {
+          const primary = compareFileNames(a, b, dir);
+          if (primary !== 0) return primary;
+          const byDate = compareDates(a, b, 1);
+          if (byDate !== 0) return byDate;
+          const byLoc = compareLocations(a, b, 1);
+          if (byLoc !== 0) return byLoc;
+          return (a.timeStr || '').localeCompare(b.timeStr || '', 'id', { numeric: true });
+        }
+
         const primary =
           key === 'date' ? compareDates(a, b, dir) : compareLocations(a, b, dir);
         if (primary !== 0) return primary;
@@ -377,7 +390,7 @@ export function PerjadinWorkspace({
         const timeCmp = (a.timeStr || '').localeCompare(b.timeStr || '', 'id', { numeric: true });
         if (timeCmp !== 0) return timeCmp;
 
-        return a.fileName.localeCompare(b.fileName, 'id', { numeric: true, sensitivity: 'base' });
+        return compareFileNames(a, b, 1);
       };
     },
     [parseCompleteDateTimestamp]

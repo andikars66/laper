@@ -315,9 +315,20 @@ export const URAIAN_PRESETS: UraianPreset[] = [
 ];
 
 const LOCAL_STORAGE_KEY = 'geostamp_perjadin_profile_v1';
+export const ST_CONTEXT_TTL_MS = 8 * 60 * 60 * 1000; // 8 hours
 
-export function loadSavedPerjadinProfile(): PerjadinProfile {
-  const fallback: PerjadinProfile = {
+interface StoredPerjadinProfile extends PerjadinProfile {
+  stContextSavedAt?: number;
+}
+
+function isStContextFresh(savedAt: unknown, now = Date.now()): boolean {
+  if (typeof savedAt !== 'number' || !Number.isFinite(savedAt)) return false;
+  const age = now - savedAt;
+  return age >= -60_000 && age < ST_CONTEXT_TTL_MS;
+}
+
+function getDefaultProfile(): PerjadinProfile {
+  return {
     nama: '',
     jabatan: 'Pranata Komputer Ahli Pertama',
     customJabatan: '',
@@ -326,30 +337,112 @@ export function loadSavedPerjadinProfile(): PerjadinProfile {
     tanggalST: '',
     namaKegiatan: '',
   };
+}
 
+function readRawStoredProfile(): StoredPerjadinProfile | null {
   try {
     const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
-    if (!raw) return fallback;
+    if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return {
-      nama: typeof parsed.nama === 'string' ? parsed.nama : fallback.nama,
-      jabatan: typeof parsed.jabatan === 'string' ? parsed.jabatan : fallback.jabatan,
-      customJabatan: typeof parsed.customJabatan === 'string' ? parsed.customJabatan : '',
-      asalSatker: typeof parsed.asalSatker === 'string' && parsed.asalSatker.trim() ? parsed.asalSatker : fallback.asalSatker,
-      nomorST: typeof parsed.nomorST === 'string' ? parsed.nomorST : '',
-      tanggalST: typeof parsed.tanggalST === 'string' ? parsed.tanggalST : '',
-      namaKegiatan: typeof parsed.namaKegiatan === 'string' ? parsed.namaKegiatan : '',
-    };
+    if (!parsed || typeof parsed !== 'object') return null;
+    return parsed as StoredPerjadinProfile;
   } catch {
-    return fallback;
+    return null;
   }
+}
+
+export function loadSavedPerjadinProfile(): PerjadinProfile {
+  const fallback = getDefaultProfile();
+  const parsed = readRawStoredProfile();
+  if (!parsed) return fallback;
+
+  const baseIdentity = {
+    nama: typeof parsed.nama === 'string' ? parsed.nama : fallback.nama,
+    jabatan: typeof parsed.jabatan === 'string' ? parsed.jabatan : fallback.jabatan,
+    customJabatan: typeof parsed.customJabatan === 'string' ? parsed.customJabatan : '',
+    asalSatker:
+      typeof parsed.asalSatker === 'string' && parsed.asalSatker.trim()
+        ? parsed.asalSatker
+        : fallback.asalSatker,
+  };
+
+  const rawNomorST = typeof parsed.nomorST === 'string' ? parsed.nomorST : '';
+  const rawTanggalST = typeof parsed.tanggalST === 'string' ? parsed.tanggalST : '';
+  const rawNamaKegiatan = typeof parsed.namaKegiatan === 'string' ? parsed.namaKegiatan : '';
+  const hasStoredStContext = Boolean(
+    rawNomorST.trim() || rawTanggalST.trim() || rawNamaKegiatan.trim()
+  );
+
+  if (hasStoredStContext && isStContextFresh(parsed.stContextSavedAt)) {
+    return {
+      ...baseIdentity,
+      nomorST: rawNomorST,
+      tanggalST: rawTanggalST,
+      namaKegiatan: rawNamaKegiatan,
+    };
+  }
+
+  // Prune expired (or legacy untimestamped) ST context fields while preserving employee identity
+  if (hasStoredStContext || parsed.stContextSavedAt !== undefined) {
+    try {
+      const cleaned: StoredPerjadinProfile = {
+        ...baseIdentity,
+        nomorST: '',
+        tanggalST: '',
+        namaKegiatan: '',
+      };
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(cleaned));
+    } catch {
+      // Ignore storage write errors during cleanup
+    }
+  }
+
+  return {
+    ...baseIdentity,
+    nomorST: '',
+    tanggalST: '',
+    namaKegiatan: '',
+  };
 }
 
 export function savePerjadinProfile(profile: Partial<PerjadinProfile>): void {
   try {
+    const rawStored = readRawStoredProfile();
     const current = loadSavedPerjadinProfile();
-    const updated = { ...current, ...profile };
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(updated));
+    const updated: PerjadinProfile = { ...current, ...profile };
+
+    const prevNomorST = current.nomorST || '';
+    const prevTanggalST = current.tanggalST || '';
+    const prevNamaKegiatan = current.namaKegiatan || '';
+
+    const nextNomorST = updated.nomorST || '';
+    const nextTanggalST = updated.tanggalST || '';
+    const nextNamaKegiatan = updated.namaKegiatan || '';
+
+    const stContextChanged =
+      nextNomorST !== prevNomorST ||
+      nextTanggalST !== prevTanggalST ||
+      nextNamaKegiatan !== prevNamaKegiatan;
+    const hasNextStContext = Boolean(
+      nextNomorST.trim() || nextTanggalST.trim() || nextNamaKegiatan.trim()
+    );
+
+    let nextSavedAt: number | undefined;
+    if (!hasNextStContext) {
+      nextSavedAt = undefined;
+    } else if (stContextChanged) {
+      nextSavedAt = Date.now();
+    } else if (isStContextFresh(rawStored?.stContextSavedAt)) {
+      nextSavedAt = rawStored?.stContextSavedAt;
+    } else {
+      nextSavedAt = Date.now();
+    }
+
+    const payload: StoredPerjadinProfile = {
+      ...updated,
+      ...(nextSavedAt !== undefined ? { stContextSavedAt: nextSavedAt } : {}),
+    };
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(payload));
   } catch (err) {
     console.warn('Failed to save perjadin profile to localStorage:', err);
   }
