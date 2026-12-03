@@ -938,6 +938,26 @@ export function VisitSpreadsheet({
                     }}
                     data-row-id={x.id}
                     className={`visit-row ${isActive ? 'is-active' : ''} ${isSelected ? 'is-checked' : ''} ${isPulsing ? 'is-just-ready' : ''} ${isFresh ? 'is-just-added' : ''}`}
+                    onMouseDown={(e) => {
+                      const target = e.target as HTMLElement | null;
+                      if (target?.closest('.portal-popover, .thumb-popout-card')) return;
+                      onFocusRow(x.id);
+                      const clickedInteractive = target?.closest(
+                        'input, textarea, select, button, a, label, [role="button"], [role="combobox"], [role="menuitem"], [contenteditable="true"]'
+                      );
+                      if (!clickedInteractive) {
+                        const activeEl = document.activeElement;
+                        if (
+                          activeEl instanceof HTMLElement &&
+                          (activeEl.tagName === 'INPUT' ||
+                            activeEl.tagName === 'TEXTAREA' ||
+                            activeEl.tagName === 'SELECT' ||
+                            activeEl.isContentEditable)
+                        ) {
+                          activeEl.blur();
+                        }
+                      }
+                    }}
                   >
                     {/* 1. Checkbox */}
                     <td className="col-check">
