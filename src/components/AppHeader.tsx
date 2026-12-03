@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { FileText, Moon, Settings2, Sun, UserCheck, AlertCircle, Check } from 'lucide-react';
+import { FileText, Keyboard, Moon, Settings2, Sun, UserCheck, AlertCircle, Check } from 'lucide-react';
 import type { PerjadinProfile } from '../perjadinTypes';
 import type { ThemeMode } from '../useTheme';
 import { PortalPopover } from './PortalPopover';
@@ -10,6 +10,7 @@ interface AppHeaderProps {
   profileOpen: boolean;
   onToggleProfile: (open: boolean) => void;
   onOpenStampSettings: () => void;
+  onOpenShortcuts?: () => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
   profileNameInputRef?: React.RefObject<HTMLInputElement | null>;
@@ -31,6 +32,7 @@ export function AppHeader({
   profileOpen,
   onToggleProfile,
   onOpenStampSettings,
+  onOpenShortcuts,
   theme,
   onToggleTheme,
   profileNameInputRef,
@@ -155,6 +157,19 @@ export function AppHeader({
               <Settings2 size={16} aria-hidden="true" />
               <span className="btn-utility-label">Stempel</span>
             </button>
+
+            {onOpenShortcuts && (
+              <button
+                type="button"
+                className="btn-utility"
+                onClick={onOpenShortcuts}
+                aria-label="Daftar shortcut keyboard"
+                title="Daftar shortcut keyboard (Ctrl+/ atau ?)"
+              >
+                <Keyboard size={16} aria-hidden="true" />
+                <span className="btn-utility-label">Shortcut</span>
+              </button>
+            )}
 
             <button
               type="button"

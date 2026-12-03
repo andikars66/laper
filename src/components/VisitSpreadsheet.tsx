@@ -207,13 +207,13 @@ interface VisitSpreadsheetProps {
   sortState: VisitSortState | null;
   onSort: (key: VisitSortKey) => void;
   getMissingReason: (item: BulkPhotoItem) => string;
-  onToggleSelect: (id: string, checked: boolean) => void;
+  onToggleSelect: (id: string, checked: boolean, shiftKey?: boolean) => void;
   onToggleSelectAll: (checked: boolean) => void;
   onFocusRow: (id: string) => void;
   onOpenDrawer: (id: string, tab: DrawerTab, triggerEl?: HTMLElement | null) => void;
   onChooseReplacement: (id: string) => void;
   onUpdateItem: (id: string, patch: Partial<BulkPhotoItem>, resolve?: boolean) => void;
-  onPresetNotice: (msg: string) => void;
+  onPresetNotice: (msg: string, tone?: 'success' | 'warning') => void;
 }
 
 export function VisitSpreadsheet({
@@ -275,19 +275,71 @@ export function VisitSpreadsheet({
     }
   }, [rows, getMissingReason]);
 
-  const handleVerticalJump = (
+  const handleCellKeyDown = (
     e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>,
     rowIndex: number,
     col: 'date' | 'location' | 'uraian'
   ) => {
-    if (!(e.ctrlKey || e.metaKey)) return;
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    const nextRow = e.key === 'ArrowDown' ? rowIndex + 1 : rowIndex - 1;
-    if (nextRow < 0 || nextRow >= rows.length) return;
-    const target = document.querySelector<HTMLElement>(`[data-table-input="${col}-${nextRow}"]`);
-    if (target) {
+    const mod = e.ctrlKey || e.metaKey;
+    if (!mod || e.altKey) return;
+
+    // Move to next/previous row in the same column: Ctrl/Cmd + Enter (+ Shift for previous) or Ctrl/Cmd + ArrowDown/Up
+    if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const delta =
+        e.key === 'ArrowUp' || (e.key === 'Enter' && e.shiftKey) ? -1 : 1;
+      const nextRow = rowIndex + delta;
       e.preventDefault();
-      target.focus();
+      if (nextRow < 0 || nextRow >= rows.length) return;
+      const target = document.querySelector<HTMLElement>(`[data-table-input="${col}-${nextRow}"]`);
+      if (target) {
+        onFocusRow(rows[nextRow].id);
+        target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        target.focus();
+      }
+      return;
+    }
+
+    // Fill Down: Ctrl/Cmd + D copies this column's value from the row directly above
+    if (e.key.toLowerCase() === 'd' && !e.shiftKey) {
+      e.preventDefault();
+      if (rowIndex <= 0) {
+        onPresetNotice('Tidak ada baris di atasnya untuk disalin.', 'warning');
+        return;
+      }
+      const above = rows[rowIndex - 1];
+      const current = rows[rowIndex];
+      if (!above || !current) return;
+
+      if (col === 'date') {
+        if (!above.dateStr?.trim()) {
+          onPresetNotice('Tanggal pada baris di atasnya masih kosong.', 'warning');
+          return;
+        }
+        onUpdateItem(current.id, {
+          dateStr: above.dateStr,
+          dayStr: above.dayStr || getIndonesianDayName(above.dateStr),
+        });
+        onPresetNotice('Tanggal disalin dari baris atas.', 'success');
+      } else if (col === 'location') {
+        const hasLoc = Boolean(above.locationInput?.trim() || above.tujuanPerjadin?.trim());
+        if (!hasLoc) {
+          onPresetNotice('Lokasi pada baris di atasnya masih kosong.', 'warning');
+          return;
+        }
+        const patch: Partial<BulkPhotoItem> = { locationInput: above.locationInput };
+        if (above.tujuanPerjadin !== undefined) {
+          patch.tujuanPerjadin = above.tujuanPerjadin;
+        }
+        onUpdateItem(current.id, patch, true);
+        onPresetNotice('Lokasi disalin dari baris atas.', 'success');
+      } else if (col === 'uraian') {
+        if (!above.uraianKegiatan?.trim()) {
+          onPresetNotice('Uraian pada baris di atasnya masih kosong.', 'warning');
+          return;
+        }
+        onUpdateItem(current.id, { uraianKegiatan: above.uraianKegiatan });
+        onPresetNotice('Uraian disalin dari baris atas.', 'success');
+      }
     }
   };
 
@@ -400,7 +452,13 @@ export function VisitSpreadsheet({
                       type="checkbox"
                       aria-label={`Pilih ${x.fileName}`}
                       checked={isSelected}
-                      onChange={(e) => onToggleSelect(x.id, e.target.checked)}
+                      onChange={(e) =>
+                        onToggleSelect(
+                          x.id,
+                          e.target.checked,
+                          Boolean((e.nativeEvent as MouseEvent).shiftKey)
+                        )
+                      }
                     />
                   </td>
 
@@ -501,7 +559,7 @@ export function VisitSpreadsheet({
                             onChange={(v) =>
                               onUpdateItem(x.id, { dateStr: v, dayStr: getIndonesianDayName(v) })
                             }
-                            onInputKeyDown={(e) => handleVerticalJump(e, rowIndex, 'date')}
+                            onInputKeyDown={(e) => handleCellKeyDown(e, rowIndex, 'date')}
                           />
                         );
                       })()}
@@ -527,7 +585,7 @@ export function VisitSpreadsheet({
                       describedBy={showValidation && locMissing ? missingId : undefined}
                       onFocus={() => onFocusRow(x.id)}
                       onChange={(v) => onUpdateItem(x.id, { locationInput: v }, true)}
-                      onInputKeyDown={(e) => handleVerticalJump(e, rowIndex, 'location')}
+                      onInputKeyDown={(e) => handleCellKeyDown(e, rowIndex, 'location')}
                     />
                     {x.locationInput.trim() && !resolvedLabel && x.stampEnabled !== false && (
                       <span className="cell-inline-warn">Pilih wilayah dari daftar</span>
@@ -547,7 +605,7 @@ export function VisitSpreadsheet({
                         onUpdateItem(x.id, { uraianKegiatan: text });
                         if (notice) onPresetNotice(notice);
                       }}
-                      onVerticalKey={(e) => handleVerticalJump(e, rowIndex, 'uraian')}
+                      onVerticalKey={(e) => handleCellKeyDown(e, rowIndex, 'uraian')}
                     />
                   </td>
 

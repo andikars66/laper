@@ -47,6 +47,7 @@ import { VisitDrawer } from './VisitDrawer';
 import { ToastViewport } from './ToastViewport';
 import { MagneticDropOverlay } from './MagneticDropOverlay';
 import { PortalPopover } from './PortalPopover';
+import { ShortcutHelpModal } from './ShortcutHelpModal';
 
 export interface RestorableItem {
   item: BulkPhotoItem;
@@ -100,6 +101,7 @@ export function PerjadinWorkspace({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('Foto');
   const [stampSettingsOpen, setStampSettingsOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [sortState, setSortState] = useState<VisitSortState | null>(null);
   const [showValidation, setShowValidation] = useState(false);
@@ -124,6 +126,7 @@ export function PerjadinWorkspace({
   const drawerReturnFocusRef = useRef<HTMLElement | null>(null);
   const dragDepthRef = useRef(0);
   const pasteSeqRef = useRef(0);
+  const lastSelectedIdRef = useRef<string | null>(null);
   const undoBufferRef = useRef<RestorableItem[] | null>(null);
 
   const [bitmap, setBitmap] = useState<{ image: ImageBitmap; file: File } | null>(null);
@@ -154,6 +157,7 @@ export function PerjadinWorkspace({
       setDrawerOpen(false);
       setShowValidation(false);
       setSortState(null);
+      lastSelectedIdRef.current = null;
     }
   }, [bulkItems]);
 
@@ -168,20 +172,33 @@ export function PerjadinWorkspace({
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [bulkItems.length]);
 
-  // Global Ctrl/Cmd+Z shortcut for active Undo delete buffer
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
-        if (!undoBufferRef.current) return;
-        const tag = (document.activeElement as HTMLElement | null)?.tagName;
-        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-        e.preventDefault();
-        triggerAction();
+  const handleToggleSelect = useCallback(
+    (id: string, checked: boolean, shiftKey = false) => {
+      if (shiftKey && lastSelectedIdRef.current && lastSelectedIdRef.current !== id) {
+        const startIdx = bulkItems.findIndex((x) => x.id === lastSelectedIdRef.current);
+        const endIdx = bulkItems.findIndex((x) => x.id === id);
+        if (startIdx >= 0 && endIdx >= 0) {
+          const [lo, hi] = startIdx < endIdx ? [startIdx, endIdx] : [endIdx, startIdx];
+          const rangeIds = bulkItems.slice(lo, hi + 1).map((x) => x.id);
+          setSelected((prev) => {
+            const next = new Set(prev);
+            rangeIds.forEach((rid) => {
+              if (checked) next.add(rid);
+              else next.delete(rid);
+            });
+            return Array.from(next);
+          });
+          lastSelectedIdRef.current = id;
+          return;
+        }
       }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [triggerAction]);
+      lastSelectedIdRef.current = id;
+      setSelected((prev) =>
+        checked ? (prev.includes(id) ? prev : [...prev, id]) : prev.filter((item) => item !== id)
+      );
+    },
+    [bulkItems]
+  );
 
   const getMissingReason = useCallback(
     (x: BulkPhotoItem): string => {
@@ -899,6 +916,196 @@ export function PerjadinWorkspace({
     [selected, bulkItems, getMissingReason, jumpToFirstIncomplete, buildStampConfig, buildReport, setMessage]
   );
 
+  // Unified global keyboard shortcuts for productivity & accessibility
+  useEffect(() => {
+    const isTextEditable = (el: Element | null): boolean => {
+      if (!(el instanceof HTMLElement)) return false;
+      if (el.isContentEditable) return true;
+      if (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return true;
+      if (el.tagName === 'INPUT') {
+        const type = (el as HTMLInputElement).type.toLowerCase();
+        return ![
+          'checkbox',
+          'radio',
+          'button',
+          'submit',
+          'reset',
+          'file',
+          'range',
+          'color',
+          'image',
+        ].includes(type);
+      }
+      return false;
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      const activeEl = document.activeElement;
+      const inText = isTextEditable(activeEl);
+
+      // 1. Toggle Shortcut Help Modal: Ctrl/Cmd + / (anywhere) or ? (outside text inputs)
+      if ((mod && !e.altKey && (e.key === '/' || e.code === 'Slash')) || (!mod && !e.altKey && e.key === '?' && !inText && !stampSettingsOpen)) {
+        e.preventDefault();
+        setShortcutsOpen((prev) => !prev);
+        return;
+      }
+
+      if (shortcutsOpen || stampSettingsOpen) return;
+
+      // 2. Undo delete buffer: Ctrl/Cmd + Z (outside text inputs)
+      if (mod && !e.shiftKey && !e.altKey && key === 'z') {
+        if (!undoBufferRef.current || inText) return;
+        e.preventDefault();
+        triggerAction();
+        return;
+      }
+
+      if (bulkItems.length === 0) return;
+
+      // 3. Direct Word combined download: Ctrl/Cmd + S
+      if (mod && !e.shiftKey && !e.altKey && key === 's') {
+        e.preventDefault();
+        if (!busy) void handleDownload('docx');
+        return;
+      }
+
+      // 4. Direct Print selected reports (white A4): Ctrl/Cmd + P
+      if (mod && !e.shiftKey && !e.altKey && key === 'p') {
+        e.preventDefault();
+        if (!busy) void handleDownload('print');
+        return;
+      }
+
+      // 5. Smart Jump to first incomplete field: Alt + J (anywhere)
+      if (!mod && e.altKey && !e.shiftKey && key === 'j') {
+        e.preventDefault();
+        if (drawerOpen) closeDrawer();
+        jumpToFirstIncomplete(bulkItems);
+        return;
+      }
+
+      // 6. Preview active visit photo: Alt + P (anywhere) or P (outside text inputs when drawer closed)
+      if (
+        (!mod && e.altKey && !e.shiftKey && key === 'p') ||
+        (!mod && !e.altKey && !e.shiftKey && key === 'p' && !inText && !drawerOpen)
+      ) {
+        if (!active) return;
+        e.preventDefault();
+        if (drawerOpen && drawerTab === 'Foto') {
+          closeDrawer();
+        } else {
+          openDrawer(active.id, 'Foto');
+        }
+        return;
+      }
+
+      // 7. Preview active A4 report: Alt + A (anywhere)
+      if (!mod && e.altKey && !e.shiftKey && key === 'a') {
+        if (!active) return;
+        e.preventDefault();
+        if (drawerOpen && drawerTab === 'Laporan A4') {
+          closeDrawer();
+        } else {
+          openDrawer(active.id, 'Laporan A4');
+        }
+        return;
+      }
+
+      // 8. Delete active row (works even inside inputs with Ctrl/Cmd + Delete; plain Delete outside inputs)
+      if (
+        (mod && !e.altKey && e.key === 'Delete') ||
+        (!mod && !e.altKey && !e.shiftKey && e.key === 'Delete' && !inText && !drawerOpen)
+      ) {
+        if (busy) return;
+        e.preventDefault();
+        const targets =
+          !inText && selected.length > 0 ? selected : active ? [active.id] : [];
+        if (targets.length > 0) {
+          removeWithUndo(targets);
+        }
+        return;
+      }
+
+      // 9. Toggle selection on active row: Ctrl/Cmd + Space (works even inside inputs!)
+      if (mod && !e.altKey && (e.code === 'Space' || e.key === ' ')) {
+        if (!active) return;
+        e.preventDefault();
+        handleToggleSelect(active.id, !selected.includes(active.id));
+        return;
+      }
+
+      // 10. Move to next/previous visit row: Ctrl/Cmd + Enter (+ Shift for previous) when outside cells
+      if (mod && !e.altKey && e.key === 'Enter') {
+        if (activeIndex < 0) return;
+        e.preventDefault();
+        const nextIdx = activeIndex + (e.shiftKey ? -1 : 1);
+        if (nextIdx < 0 || nextIdx >= bulkItems.length) return;
+        const nextItem = bulkItems[nextIdx];
+        setActiveId(nextItem.id);
+        if (!drawerOpen) {
+          const target = document.querySelector<HTMLElement>(`[data-table-input="date-${nextIdx}"]`);
+          if (target) {
+            target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            target.focus();
+          }
+        }
+        return;
+      }
+
+      // 11. Select all visits: Ctrl/Cmd + A (outside text inputs when drawer closed)
+      if (mod && !e.shiftKey && !e.altKey && key === 'a' && !inText && !drawerOpen) {
+        e.preventDefault();
+        setSelected(bulkItems.map((x) => x.id));
+        return;
+      }
+
+      // 12. Escape: blur input first; otherwise clear selection when no popover/drawer is open
+      if (
+        !mod &&
+        !e.altKey &&
+        e.key === 'Escape' &&
+        !drawerOpen &&
+        !profileOpen &&
+        !importMenuOpen &&
+        !exportMenuOpen &&
+        !document.querySelector('.portal-popover')
+      ) {
+        if (inText && activeEl instanceof HTMLElement) {
+          activeEl.blur();
+        } else if (selected.length > 0) {
+          e.preventDefault();
+          setSelected([]);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    shortcutsOpen,
+    stampSettingsOpen,
+    triggerAction,
+    bulkItems,
+    busy,
+    handleDownload,
+    drawerOpen,
+    drawerTab,
+    closeDrawer,
+    openDrawer,
+    jumpToFirstIncomplete,
+    active,
+    activeIndex,
+    selected,
+    removeWithUndo,
+    handleToggleSelect,
+    profileOpen,
+    importMenuOpen,
+    exportMenuOpen,
+  ]);
+
   const applyBulkUraian = (val: string) => {
     if (!val || !selected.length) return;
     if (val.startsWith('group:')) {
@@ -999,6 +1206,7 @@ export function PerjadinWorkspace({
         profileOpen={profileOpen}
         onToggleProfile={setProfileOpen}
         onOpenStampSettings={() => setStampSettingsOpen(true)}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
         theme={theme}
         onToggleTheme={toggleTheme}
         profileNameInputRef={profileNameInputRef}
@@ -1315,11 +1523,7 @@ export function PerjadinWorkspace({
               sortState={sortState}
               onSort={handleSort}
               getMissingReason={getMissingReason}
-              onToggleSelect={(id, checked) =>
-                setSelected((prev) =>
-                  checked ? [...prev, id] : prev.filter((item) => item !== id)
-                )
-              }
+              onToggleSelect={handleToggleSelect}
               onToggleSelectAll={(checked) =>
                 setSelected(checked ? bulkItems.map((x) => x.id) : [])
               }
@@ -1327,7 +1531,7 @@ export function PerjadinWorkspace({
               onOpenDrawer={openDrawer}
               onChooseReplacement={chooseReplacement}
               onUpdateItem={(id, patch, resolve) => onUpdateBulkItem?.(id, patch, resolve)}
-              onPresetNotice={(msg) => setMessage(msg, 'success')}
+              onPresetNotice={(msg, tone = 'success') => setMessage(msg, tone)}
             />
 
             {/* Mobile Sticky Bottom Action Bar (Thumb Zone) */}
@@ -1410,6 +1614,9 @@ export function PerjadinWorkspace({
           setMessage(`Gaya photostamp disimpan: ${sName} (${pName}).`, 'success');
         }}
       />
+
+      {/* Keyboard Shortcuts Help Modal */}
+      <ShortcutHelpModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
       {/* Magnetic Full-Window Drop Overlay */}
       <MagneticDropOverlay visible={dragActive} />

@@ -112,6 +112,33 @@ export function VisitDrawer({
           e.preventDefault();
           first.focus();
         }
+        return;
+      }
+
+      const activeEl = document.activeElement as HTMLElement | null;
+      const inInput =
+        activeEl?.tagName === 'INPUT' ||
+        activeEl?.tagName === 'TEXTAREA' ||
+        activeEl?.tagName === 'SELECT' ||
+        Boolean(activeEl?.isContentEditable);
+      const onTab = activeEl?.getAttribute('role') === 'tab';
+      if (inInput || e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (!onTab && e.key === 'ArrowLeft' && activeIndex > 0) {
+        e.preventDefault();
+        onPrev();
+      } else if (!onTab && e.key === 'ArrowRight' && activeIndex < totalCount - 1) {
+        e.preventDefault();
+        onNext();
+      } else if (e.key === '1') {
+        e.preventDefault();
+        onChangeTab('Foto');
+      } else if (e.key === '2') {
+        e.preventDefault();
+        onChangeTab('Laporan A4');
+      } else if (e.key === '3') {
+        e.preventDefault();
+        onChangeTab('Detail Lanjutan');
       }
     };
 
@@ -120,7 +147,7 @@ export function VisitDrawer({
       window.cancelAnimationFrame(raf);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [open, onClose]);
+  }, [open, onClose, activeIndex, totalCount, onPrev, onNext, onChangeTab]);
 
   if (!open || !item) return null;
 
