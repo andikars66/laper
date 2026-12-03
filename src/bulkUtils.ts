@@ -38,7 +38,7 @@ export async function createThumbnailFromFile(file: File): Promise<{
   const origW = bitmap.width;
   const origH = bitmap.height;
 
-  const maxThumb = 120;
+  const maxThumb = 150;
   const scale = Math.min(1, maxThumb / Math.max(origW, origH));
   const tw = Math.max(1, Math.round(origW * scale));
   const th = Math.max(1, Math.round(origH * scale));
@@ -60,7 +60,7 @@ export async function createThumbnailFromFile(file: File): Promise<{
         resolve({ thumbUrl, width: origW, height: origH });
       },
       'image/jpeg',
-      0.75
+      0.82
     );
   });
 }

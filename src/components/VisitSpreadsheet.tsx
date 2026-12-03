@@ -1,4 +1,5 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   CheckCircle2,
@@ -47,6 +48,278 @@ function getShortDayBadge(dayStr?: string, dateStr?: string): { short: string; f
   if (!full) return null;
   const mapped = SHORT_DAY_MAP[full.toLowerCase()];
   return { short: mapped || full.slice(0, 3), full };
+}
+
+interface HoverZoomThumbProps {
+  item: BulkPhotoItem;
+  rowIndex: number;
+  busy: boolean;
+  onFocusRow: () => void;
+  onOpenDrawer: (triggerEl: HTMLElement | null) => void;
+  onChooseReplacement: () => void;
+}
+
+interface PopoutGeometry {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Table documentation thumbnail that smoothly pops out above the table (high z-index Portal)
+ * when hovered on desktop pointer devices, keeping all table layout unchanged and keeping the
+ * corner pencil replace action fully functional both on the thumbnail and on the enlarged preview.
+ */
+function HoverZoomThumb({
+  item,
+  rowIndex,
+  busy,
+  onFocusRow,
+  onOpenDrawer,
+  onChooseReplacement,
+}: HoverZoomThumbProps) {
+  const thumbBtnRef = useRef<HTMLButtonElement>(null);
+  const openTimerRef = useRef<number | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+  const [popout, setPopout] = useState<PopoutGeometry | null>(null);
+
+  const hasPhoto = !item.photoMissing && Boolean(item.thumbUrl);
+
+  const clearTimers = useCallback(() => {
+    if (openTimerRef.current !== null) {
+      window.clearTimeout(openTimerRef.current);
+      openTimerRef.current = null;
+    }
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  const closeImmediately = useCallback(() => {
+    clearTimers();
+    setPopout(null);
+  }, [clearTimers]);
+
+  const scheduleClose = useCallback(() => {
+    if (openTimerRef.current !== null) {
+      window.clearTimeout(openTimerRef.current);
+      openTimerRef.current = null;
+    }
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+    }
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      setPopout(null);
+    }, 75);
+  }, []);
+
+  const openPopout = useCallback(() => {
+    const el = thumbBtnRef.current;
+    if (!el || !hasPhoto) return;
+    const rect = el.getBoundingClientRect();
+
+    const maxDim = 188;
+    let popW = 172;
+    let popH = 172;
+    if (item.width > 0 && item.height > 0) {
+      const ratio = item.width / item.height;
+      if (ratio >= 1) {
+        popW = maxDim;
+        popH = Math.max(114, Math.round(maxDim / ratio));
+      } else {
+        popH = maxDim;
+        popW = Math.max(114, Math.round(maxDim * ratio));
+      }
+    }
+
+    const pad = 12;
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const left = Math.max(
+      pad,
+      Math.min(window.innerWidth - popW - pad, Math.round(cx - popW / 2))
+    );
+    const top = Math.max(
+      pad,
+      Math.min(window.innerHeight - popH - pad, Math.round(cy - popH / 2))
+    );
+
+    setPopout({ left, top, width: popW, height: popH });
+  }, [hasPhoto, item.width, item.height]);
+
+  useEffect(() => {
+    if (!hasPhoto) closeImmediately();
+  }, [hasPhoto, closeImmediately]);
+
+  useEffect(() => {
+    if (!popout) return;
+    const onScroll = () => closeImmediately();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeImmediately();
+    };
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onScroll);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onScroll);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [popout, closeImmediately]);
+
+  useEffect(() => () => clearTimers(), [clearTimers]);
+
+  return (
+    <div className="thumb-wrap">
+      <motion.button
+        ref={thumbBtnRef}
+        type="button"
+        data-table-input={`photo-${rowIndex}`}
+        className={`thumb-trigger ${item.photoMissing ? 'is-missing' : ''}`}
+        aria-label={
+          item.photoMissing
+            ? `Tambah foto ${item.fileName}`
+            : `Pratinjau foto ${item.fileName}`
+        }
+        title={
+          item.photoMissing
+            ? 'Klik untuk menambah foto'
+            : 'Klik untuk pratinjau foto'
+        }
+        disabled={busy && item.photoMissing}
+        whileTap={tactileTap}
+        onPointerEnter={(e) => {
+          if (e.pointerType !== 'mouse' || !hasPhoto) return;
+          clearTimers();
+          openTimerRef.current = window.setTimeout(() => {
+            openTimerRef.current = null;
+            openPopout();
+          }, 65);
+        }}
+        onPointerLeave={(e) => {
+          if (e.pointerType !== 'mouse') return;
+          scheduleClose();
+        }}
+        onClick={(e) => {
+          closeImmediately();
+          if (item.photoMissing || !item.thumbUrl) {
+            onFocusRow();
+            onChooseReplacement();
+          } else {
+            onOpenDrawer(e.currentTarget);
+          }
+        }}
+      >
+        {item.thumbUrl ? (
+          <>
+            <img src={item.thumbUrl} alt="" />
+            <span className="thumb-hover-badge" aria-hidden="true">
+              <Eye size={14} />
+            </span>
+          </>
+        ) : (
+          <span className="thumb-empty">
+            <ImagePlus size={16} aria-hidden="true" />
+            <span>Tambah foto</span>
+          </span>
+        )}
+      </motion.button>
+
+      {hasPhoto && (
+        <motion.button
+          type="button"
+          className="thumb-edit-btn"
+          aria-label={`Ganti foto ${item.fileName}`}
+          title="Ganti foto"
+          disabled={busy}
+          whileTap={tactileTap}
+          onPointerEnter={() => {
+            // Do not hijack direct hover onto the small pencil button
+            if (openTimerRef.current !== null) {
+              window.clearTimeout(openTimerRef.current);
+              openTimerRef.current = null;
+            }
+          }}
+          onClick={() => {
+            closeImmediately();
+            onFocusRow();
+            onChooseReplacement();
+          }}
+        >
+          <Pencil size={11} aria-hidden="true" />
+        </motion.button>
+      )}
+
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {popout && hasPhoto && (
+              <motion.div
+                key={`thumb-pop-${item.id}`}
+                className="thumb-popout-card"
+                style={{
+                  left: popout.left,
+                  top: popout.top,
+                  width: popout.width,
+                  height: popout.height,
+                }}
+                initial={{ opacity: 0, scale: 0.34 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.36, transition: { duration: 0.14, ease: 'easeIn' } }}
+                transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+                onPointerEnter={() => {
+                  if (closeTimerRef.current !== null) {
+                    window.clearTimeout(closeTimerRef.current);
+                    closeTimerRef.current = null;
+                  }
+                }}
+                onPointerLeave={() => {
+                  closeImmediately();
+                }}
+              >
+                <button
+                  type="button"
+                  className="thumb-popout-photo"
+                  aria-label={`Pratinjau foto ${item.fileName}`}
+                  title="Klik untuk membuka pratinjau penuh"
+                  onClick={() => {
+                    closeImmediately();
+                    onOpenDrawer(thumbBtnRef.current);
+                  }}
+                >
+                  <img src={item.thumbUrl} alt="" />
+                  <span className="thumb-popout-hint" aria-hidden="true">
+                    <Eye size={13} />
+                    <span>Pratinjau</span>
+                  </span>
+                </button>
+
+                <motion.button
+                  type="button"
+                  className="thumb-popout-edit-btn"
+                  aria-label={`Ganti foto ${item.fileName}`}
+                  title="Ganti foto"
+                  disabled={busy}
+                  whileTap={tactileTap}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    closeImmediately();
+                    onFocusRow();
+                    onChooseReplacement();
+                  }}
+                >
+                  <Pencil size={13} aria-hidden="true" />
+                </motion.button>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
+    </div>
+  );
 }
 
 interface CompactUraianCellProps {
@@ -681,64 +954,14 @@ export function VisitSpreadsheet({
                     {/* 2. Dokumentasi (Thumbnail previews photo; corner pencil replaces photo) */}
                     <td className="col-doc">
                       <div className="doc-cell">
-                        <div className="thumb-wrap">
-                          <motion.button
-                            type="button"
-                            data-table-input={`photo-${rowIndex}`}
-                            className={`thumb-trigger ${x.photoMissing ? 'is-missing' : ''}`}
-                            aria-label={
-                              x.photoMissing
-                                ? `Tambah foto ${x.fileName}`
-                                : `Pratinjau foto ${x.fileName}`
-                            }
-                            title={
-                              x.photoMissing
-                                ? 'Klik untuk menambah foto'
-                                : 'Klik untuk pratinjau foto'
-                            }
-                            disabled={busy && x.photoMissing}
-                            whileTap={tactileTap}
-                            onClick={(e) => {
-                              if (x.photoMissing || !x.thumbUrl) {
-                                onFocusRow(x.id);
-                                onChooseReplacement(x.id);
-                              } else {
-                                onOpenDrawer(x.id, 'Foto', e.currentTarget);
-                              }
-                            }}
-                          >
-                            {x.thumbUrl ? (
-                              <>
-                                <img src={x.thumbUrl} alt="" />
-                                <span className="thumb-hover-badge" aria-hidden="true">
-                                  <Eye size={14} />
-                                </span>
-                              </>
-                            ) : (
-                              <span className="thumb-empty">
-                                <ImagePlus size={16} aria-hidden="true" />
-                                <span>Tambah foto</span>
-                              </span>
-                            )}
-                          </motion.button>
-
-                          {!x.photoMissing && x.thumbUrl && (
-                            <motion.button
-                              type="button"
-                              className="thumb-edit-btn"
-                              aria-label={`Ganti foto ${x.fileName}`}
-                              title="Ganti foto"
-                              disabled={busy}
-                              whileTap={tactileTap}
-                              onClick={() => {
-                                onFocusRow(x.id);
-                                onChooseReplacement(x.id);
-                              }}
-                            >
-                              <Pencil size={11} aria-hidden="true" />
-                            </motion.button>
-                          )}
-                        </div>
+                        <HoverZoomThumb
+                          item={x}
+                          rowIndex={rowIndex}
+                          busy={busy}
+                          onFocusRow={() => onFocusRow(x.id)}
+                          onOpenDrawer={(triggerEl) => onOpenDrawer(x.id, 'Foto', triggerEl)}
+                          onChooseReplacement={() => onChooseReplacement(x.id)}
+                        />
 
                         <div className="doc-meta">
                           <span className="doc-filename" title={x.fileName}>

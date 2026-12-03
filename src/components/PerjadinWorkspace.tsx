@@ -270,14 +270,48 @@ export function PerjadinWorkspace({
   const allReady = bulkItems.length > 0 && readyCount === bulkItems.length;
   const readyPercent = bulkItems.length > 0 ? Math.round((readyCount / bulkItems.length) * 100) : 0;
 
-  const handleSort = useCallback(
-    (key: VisitSortKey) => {
-      if (!onSortItems || bulkItems.length < 2) return;
-      const nextDirection: VisitSortDirection =
-        sortState?.key === key && sortState.direction === 'asc' ? 'desc' : 'asc';
-      const dir = nextDirection === 'asc' ? 1 : -1;
+  const parseCompleteDateTimestamp = useCallback((raw?: string): number | null => {
+    const trimmed = (raw || '').trim();
+    if (!trimmed) return null;
 
-      const parseDateTimestamp = (raw?: string): number | null => {
+    // Strict ISO YYYY-MM-DD (requires 4-digit year, 2-digit month & day)
+    const isoMatch = trimmed.match(/^(\d{4})[-/](\d{2})[-/](\d{2})$/);
+    if (isoMatch) {
+      const y = parseInt(isoMatch[1], 10);
+      const m = parseInt(isoMatch[2], 10);
+      const d = parseInt(isoMatch[3], 10);
+      if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) {
+        return null;
+      }
+      return dt.getTime();
+    }
+
+    // Strict DMY DD/MM/YYYY or DD-MM-YYYY (requires 4-digit year)
+    const dmyMatch = trimmed.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+    if (dmyMatch) {
+      const d = parseInt(dmyMatch[1], 10);
+      const m = parseInt(dmyMatch[2], 10);
+      const y = parseInt(dmyMatch[3], 10);
+      if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) {
+        return null;
+      }
+      return dt.getTime();
+    }
+
+    return null;
+  }, []);
+
+  const buildSortComparator = useCallback(
+    (key: VisitSortKey, direction: VisitSortDirection) => {
+      const dir = direction === 'asc' ? 1 : -1;
+
+      const parseLooseDateTimestamp = (raw?: string): number | null => {
+        const strict = parseCompleteDateTimestamp(raw);
+        if (strict !== null) return strict;
         const trimmed = (raw || '').trim();
         if (!trimmed) return null;
         const isoMatch = trimmed.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
@@ -286,15 +320,6 @@ export function PerjadinWorkspace({
             parseInt(isoMatch[1], 10),
             parseInt(isoMatch[2], 10) - 1,
             parseInt(isoMatch[3], 10)
-          );
-          return Number.isNaN(t) ? null : t;
-        }
-        const dmyMatch = trimmed.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
-        if (dmyMatch) {
-          const t = Date.UTC(
-            parseInt(dmyMatch[3], 10),
-            parseInt(dmyMatch[2], 10) - 1,
-            parseInt(dmyMatch[1], 10)
           );
           return Number.isNaN(t) ? null : t;
         }
@@ -316,8 +341,8 @@ export function PerjadinWorkspace({
         if (!aRaw) return 1;
         if (!bRaw) return -1;
 
-        const aTs = parseDateTimestamp(aRaw);
-        const bTs = parseDateTimestamp(bRaw);
+        const aTs = parseLooseDateTimestamp(aRaw);
+        const bTs = parseLooseDateTimestamp(bRaw);
         if (aTs !== null && bTs !== null) {
           if (aTs !== bTs) return (aTs - bTs) * factor;
         } else if (aTs !== null) {
@@ -340,7 +365,7 @@ export function PerjadinWorkspace({
         return aLoc.localeCompare(bLoc, 'id', { numeric: true, sensitivity: 'base' }) * factor;
       };
 
-      onSortItems((a, b) => {
+      return (a: BulkPhotoItem, b: BulkPhotoItem): number => {
         const primary =
           key === 'date' ? compareDates(a, b, dir) : compareLocations(a, b, dir);
         if (primary !== 0) return primary;
@@ -353,12 +378,70 @@ export function PerjadinWorkspace({
         if (timeCmp !== 0) return timeCmp;
 
         return a.fileName.localeCompare(b.fileName, 'id', { numeric: true, sensitivity: 'base' });
-      });
+      };
+    },
+    [parseCompleteDateTimestamp]
+  );
 
+  const handleSort = useCallback(
+    (key: VisitSortKey) => {
+      if (!onSortItems || bulkItems.length < 2) return;
+      const nextDirection: VisitSortDirection =
+        sortState?.key === key && sortState.direction === 'asc' ? 'desc' : 'asc';
+      onSortItems(buildSortComparator(key, nextDirection));
       setSortState({ key, direction: nextDirection });
     },
-    [onSortItems, bulkItems.length, sortState]
+    [onSortItems, bulkItems.length, sortState, buildSortComparator]
   );
+
+  // Auto-sort ascending by date once every visit has a complete, valid date
+  const allDatesFilled = useMemo(
+    () =>
+      bulkItems.length >= 2 &&
+      bulkItems.every((item) => parseCompleteDateTimestamp(item.dateStr) !== null),
+    [bulkItems, parseCompleteDateTimestamp]
+  );
+  const prevAllDatesFilledRef = useRef(false);
+  const bulkItemsRef = useRef(bulkItems);
+  bulkItemsRef.current = bulkItems;
+
+  useEffect(() => {
+    const wasFilled = prevAllDatesFilledRef.current;
+
+    if (!allDatesFilled) {
+      prevAllDatesFilledRef.current = false;
+      return;
+    }
+
+    if (busy || !onSortItems) return;
+    if (wasFilled) return;
+
+    const timer = window.setTimeout(() => {
+      const current = bulkItemsRef.current;
+      if (
+        current.length < 2 ||
+        !current.every((item) => parseCompleteDateTimestamp(item.dateStr) !== null)
+      ) {
+        return;
+      }
+
+      prevAllDatesFilledRef.current = true;
+      const comparator = buildSortComparator('date', 'asc');
+      const sorted = [...current].sort(comparator);
+      const orderChanged = sorted.some((item, idx) => item.id !== current[idx]?.id);
+
+      if (orderChanged) {
+        onSortItems(comparator);
+        setMessage(
+          'Semua tanggal terisi — daftar diurutkan otomatis (terlama ke terbaru).',
+          'success'
+        );
+      }
+      setSortState({ key: 'date', direction: 'asc' });
+    }, 220);
+
+    return () => window.clearTimeout(timer);
+  }, [allDatesFilled, busy, onSortItems, buildSortComparator, parseCompleteDateTimestamp, setMessage]);
 
   const buildReport = useCallback(
     (x: BulkPhotoItem): PerjadinReportItem => {
