@@ -114,6 +114,7 @@ export function PerjadinWorkspace({
   const activityInputRef = useRef<HTMLInputElement>(null);
   const drawerReturnFocusRef = useRef<HTMLElement | null>(null);
   const dragDepthRef = useRef(0);
+  const pasteSeqRef = useRef(0);
   const undoBufferRef = useRef<RestorableItem[] | null>(null);
 
   const [bitmap, setBitmap] = useState<{ image: ImageBitmap; file: File } | null>(null);
@@ -523,6 +524,114 @@ export function PerjadinWorkspace({
       window.removeEventListener('drop', onDrop);
     };
   }, [uploadMixedFiles]);
+
+  // Global clipboard image paste (Ctrl/Cmd+V) reusing the existing upload pipeline
+  useEffect(() => {
+    const isTextEditable = (el: Element | null): boolean => {
+      if (!(el instanceof HTMLElement)) return false;
+      if (el.isContentEditable) return true;
+      if (el.tagName === 'TEXTAREA') return true;
+      if (el.tagName === 'INPUT') {
+        const type = (el as HTMLInputElement).type.toLowerCase();
+        return ![
+          'checkbox',
+          'radio',
+          'button',
+          'submit',
+          'reset',
+          'file',
+          'range',
+          'color',
+          'image',
+        ].includes(type);
+      }
+      return false;
+    };
+
+    const isSupportedRasterImage = (file: File): boolean => {
+      if (file.type === 'image/svg+xml') return false;
+      return file.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp)$/i.test(file.name);
+    };
+
+    const isGenericClipboardName = (name: string): boolean =>
+      !name || /^(image|pasted[-_ ]?image|clipboard|blob)(\.[a-z0-9]+)?$/i.test(name.trim());
+
+    const inferMimeFromName = (name: string): string => {
+      const ext = name.split('.').pop()?.toLowerCase();
+      if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg';
+      if (ext === 'webp') return 'image/webp';
+      if (ext === 'gif') return 'image/gif';
+      if (ext === 'bmp') return 'image/bmp';
+      return 'image/png';
+    };
+
+    const extFromMime = (mime: string): string => {
+      const sub = mime.split('/')[1]?.toLowerCase().replace('jpeg', 'jpg') || 'png';
+      return sub.replace(/[^a-z0-9]/g, '') || 'png';
+    };
+
+    const formatStamp = (): string => {
+      const d = new Date();
+      const pad = (n: number) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+    };
+
+    const onPaste = (e: ClipboardEvent) => {
+      if (busy || stampSettingsOpen) return;
+      const data = e.clipboardData;
+      if (!data) return;
+
+      // Preserve normal text pasting in inputs/textareas (e.g. Excel/Word puts both text/plain and image/png)
+      const hasPlainText = Boolean(data.getData('text/plain')?.trim());
+      if (isTextEditable(document.activeElement) && hasPlainText) return;
+
+      // Read from items first; fallback to files to avoid duplicate entries
+      const rawFiles: File[] = [];
+      for (const item of Array.from(data.items || [])) {
+        if (item.kind !== 'file') continue;
+        const file = item.getAsFile();
+        if (file && isSupportedRasterImage(file)) {
+          rawFiles.push(file);
+        }
+      }
+      if (rawFiles.length === 0) {
+        for (const file of Array.from(data.files || [])) {
+          if (isSupportedRasterImage(file)) {
+            rawFiles.push(file);
+          }
+        }
+      }
+      if (rawFiles.length === 0) return;
+
+      e.preventDefault();
+
+      const stamp = formatStamp();
+      const transfer = new DataTransfer();
+      rawFiles.forEach((file) => {
+        const mime = file.type || inferMimeFromName(file.name);
+        const needsRename = isGenericClipboardName(file.name);
+        const normalized =
+          needsRename || !file.type
+            ? new File(
+                [file],
+                needsRename
+                  ? `clipboard-${stamp}-${++pasteSeqRef.current}.${extFromMime(mime)}`
+                  : file.name,
+                {
+                  type: mime,
+                  lastModified: file.lastModified || Date.now(),
+                }
+              )
+            : file;
+        transfer.items.add(normalized);
+      });
+
+      void uploadMixedFiles(transfer.files);
+    };
+
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [busy, stampSettingsOpen, uploadMixedFiles]);
 
   // Smart Jump: scroll smoothly and focus the exact first missing field
   const jumpToFirstIncomplete = useCallback(
