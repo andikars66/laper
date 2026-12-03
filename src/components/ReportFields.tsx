@@ -11,6 +11,8 @@ export function DateTimeField({
   label,
   hideLabel,
   value,
+  prefixBadge,
+  prefixTitle,
   onChange,
   onFocus,
   onInputKeyDown,
@@ -22,6 +24,8 @@ export function DateTimeField({
   label: string;
   hideLabel?: boolean;
   value: string;
+  prefixBadge?: string;
+  prefixTitle?: string;
   onChange: (v: string) => void;
   onFocus?: () => void;
   onInputKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
@@ -30,8 +34,18 @@ export function DateTimeField({
   describedBy?: string;
 }) {
   const picker = useRef<HTMLInputElement>(null);
+  const hasPrefix = Boolean(prefixBadge?.trim());
   const control = (
-    <div className="typed-picker">
+    <div className={`typed-picker ${hasPrefix ? 'has-prefix' : ''}`}>
+      {hasPrefix && (
+        <span
+          className="typed-picker-badge"
+          title={prefixTitle || prefixBadge}
+          aria-label={prefixTitle || prefixBadge}
+        >
+          {prefixBadge}
+        </span>
+      )}
       <input
         aria-label={label}
         aria-invalid={invalid || undefined}

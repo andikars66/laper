@@ -25,6 +25,23 @@ export interface VisitSortState {
   direction: VisitSortDirection;
 }
 
+const SHORT_DAY_MAP: Record<string, string> = {
+  senin: 'Sen',
+  selasa: 'Sel',
+  rabu: 'Rab',
+  kamis: 'Kam',
+  jumat: 'Jum',
+  sabtu: 'Sab',
+  minggu: 'Min',
+};
+
+function getShortDayBadge(dayStr?: string, dateStr?: string): { short: string; full: string } | null {
+  const full = (dayStr || (dateStr ? getIndonesianDayName(dateStr) : '')).trim();
+  if (!full) return null;
+  const mapped = SHORT_DAY_MAP[full.toLowerCase()];
+  return { short: mapped || full.slice(0, 3), full };
+}
+
 interface CompactUraianCellProps {
   item: BulkPhotoItem;
   rowIndex: number;
@@ -57,10 +74,11 @@ function CompactUraianCell({
     if (!el) return;
     if (focused) {
       el.style.height = 'auto';
-      const targetHeight = Math.min(240, Math.max(92, el.scrollHeight + 4));
+      const targetHeight = Math.min(240, Math.max(108, el.scrollHeight + 4));
       el.style.height = `${targetHeight}px`;
     } else {
       el.style.height = '';
+      el.scrollTop = 0;
     }
   }, [focused, value]);
 
@@ -72,14 +90,33 @@ function CompactUraianCell({
 
   return (
     <div className={`uraian-cell ${focused ? 'is-expanded' : ''}`}>
-      <div className="uraian-cell-top">
-        <span className="uraian-cell-badge">
-          {matchedPreset
-            ? matchedPreset.label
-            : value.trim()
-              ? 'Uraian kustom'
-              : 'Belum diisi'}
-        </span>
+      <div className="uraian-field-wrap">
+        <textarea
+          ref={textareaRef}
+          rows={1}
+          className="uraian-textarea"
+          data-table-input={`uraian-${rowIndex}`}
+          aria-label={`Uraian kegiatan ${item.fileName}`}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedBy}
+          placeholder="Ketik uraian kegiatan…"
+          title={!focused && value.trim() ? value : undefined}
+          value={value}
+          onFocus={() => {
+            onFocusRow();
+            setFocused(true);
+          }}
+          onBlur={() => setFocused(false)}
+          onChange={(e) => onUpdateUraian(e.target.value)}
+          onKeyDown={onVerticalKey}
+        />
+
+        {focused && (
+          <span className="uraian-expanded-meta" aria-hidden="true">
+            {matchedPreset ? matchedPreset.label : value.trim() ? 'Uraian kustom' : 'Belum diisi'}
+          </span>
+        )}
+
         <button
           ref={presetBtnRef}
           type="button"
@@ -87,34 +124,19 @@ function CompactUraianCell({
           aria-expanded={presetOpen}
           aria-haspopup="menu"
           aria-label={`Pilih preset uraian untuk ${item.fileName}`}
+          onMouseDown={(e) => {
+            // Keep textarea expanded when opening preset while actively editing
+            if (focused) e.preventDefault();
+          }}
           onClick={() => {
             onFocusRow();
             setPresetOpen((prev) => !prev);
           }}
         >
-          <Sparkles size={13} aria-hidden="true" />
+          <Sparkles size={12} aria-hidden="true" />
           <span>Preset</span>
         </button>
       </div>
-
-      <textarea
-        ref={textareaRef}
-        rows={2}
-        className="uraian-textarea"
-        data-table-input={`uraian-${rowIndex}`}
-        aria-label={`Uraian kegiatan ${item.fileName}`}
-        aria-invalid={invalid || undefined}
-        aria-describedby={describedBy}
-        placeholder="Ketik uraian kegiatan atau pilih Preset…"
-        value={value}
-        onFocus={() => {
-          onFocusRow();
-          setFocused(true);
-        }}
-        onBlur={() => setFocused(false)}
-        onChange={(e) => onUpdateUraian(e.target.value)}
-        onKeyDown={onVerticalKey}
-      />
 
       <PortalPopover
         open={presetOpen}
@@ -432,23 +454,27 @@ export function VisitSpreadsheet({
                   <td className="col-date">
                     <div className="mobile-field-label" aria-hidden="true">Tanggal &amp; Hari</div>
                     <div className="date-cell-stack">
-                      <DateTimeField
-                        hideLabel
-                        kind="date"
-                        label={`Tanggal kunjungan ${x.fileName}`}
-                        value={x.dateStr}
-                        dataTableInput={`date-${rowIndex}`}
-                        invalid={showValidation && dateMissing}
-                        describedBy={showValidation && dateMissing ? missingId : undefined}
-                        onFocus={() => onFocusRow(x.id)}
-                        onChange={(v) =>
-                          onUpdateItem(x.id, { dateStr: v, dayStr: getIndonesianDayName(v) })
-                        }
-                        onInputKeyDown={(e) => handleVerticalJump(e, rowIndex, 'date')}
-                      />
-                      <span className="day-pill">
-                        {x.dayStr || getIndonesianDayName(x.dateStr) || '—'}
-                      </span>
+                      {(() => {
+                        const dayBadge = getShortDayBadge(x.dayStr, x.dateStr);
+                        return (
+                          <DateTimeField
+                            hideLabel
+                            kind="date"
+                            label={`Tanggal kunjungan ${x.fileName}`}
+                            value={x.dateStr}
+                            prefixBadge={dayBadge?.short}
+                            prefixTitle={dayBadge?.full}
+                            dataTableInput={`date-${rowIndex}`}
+                            invalid={showValidation && dateMissing}
+                            describedBy={showValidation && dateMissing ? missingId : undefined}
+                            onFocus={() => onFocusRow(x.id)}
+                            onChange={(v) =>
+                              onUpdateItem(x.id, { dateStr: v, dayStr: getIndonesianDayName(v) })
+                            }
+                            onInputKeyDown={(e) => handleVerticalJump(e, rowIndex, 'date')}
+                          />
+                        );
+                      })()}
                     </div>
                   </td>
 
@@ -497,38 +523,25 @@ export function VisitSpreadsheet({
 
                   {/* 6. Status & Pratinjau */}
                   <td className="col-status">
-                    <div className="status-actions-stack">
+                    <div className="status-actions-row">
                       {isReady ? (
                         <span className={`status-pill is-ready ${isPulsing ? 'pulse-check' : ''}`}>
-                          <CheckCircle2 size={14} aria-hidden="true" />
+                          <CheckCircle2 size={13} aria-hidden="true" />
                           <span>Siap</span>
                         </span>
                       ) : (
                         <button
                           type="button"
-                          id={missingId}
                           className="status-pill is-pending"
                           title={missingReason}
+                          aria-label={`Lengkapi: ${missingReason}`}
                           onClick={(e) => {
-                            const isAdvanced =
-                              missingReason.includes('Waktu') ||
-                              missingReason.includes('Tujuan');
-                            onOpenDrawer(
-                              x.id,
-                              isAdvanced ? 'Detail Lanjutan' : 'Detail Lanjutan',
-                              e.currentTarget
-                            );
+                            onOpenDrawer(x.id, 'Detail Lanjutan', e.currentTarget);
                           }}
                         >
-                          <AlertCircle size={14} aria-hidden="true" />
+                          <AlertCircle size={13} aria-hidden="true" />
                           <span>Lengkapi</span>
                         </button>
-                      )}
-
-                      {!isReady && (
-                        <span className="status-reason-hint" id={!showValidation ? undefined : `${missingId}-hint`}>
-                          {missingReason}
-                        </span>
                       )}
 
                       <button
@@ -537,10 +550,16 @@ export function VisitSpreadsheet({
                         aria-label={`Buka pratinjau dan detail ${x.fileName}`}
                         onClick={(e) => onOpenDrawer(x.id, 'Foto', e.currentTarget)}
                       >
-                        <Eye size={15} aria-hidden="true" />
+                        <Eye size={14} aria-hidden="true" />
                         <span>Pratinjau</span>
                       </button>
                     </div>
+
+                    {!isReady && (
+                      <span className="status-reason-hint" id={missingId}>
+                        {missingReason}
+                      </span>
+                    )}
                   </td>
                 </tr>
               );
