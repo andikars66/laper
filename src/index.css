@@ -1041,12 +1041,22 @@
 
 .visit-table .col-check {
   width: 40px;
-  padding-top: 20px;
   text-align: center;
 }
 
+.visit-table tbody td.col-check {
+  padding-top: 28px;
+}
+
+.visit-table tbody td.col-date,
+.visit-table tbody td.col-location,
+.visit-table tbody td.col-uraian,
+.visit-table tbody td.col-status {
+  padding-top: 18px;
+}
+
 .visit-table .col-doc {
-  width: 168px;
+  width: 184px;
 }
 
 .visit-table .col-date {
@@ -1077,17 +1087,17 @@
 .doc-cell {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
   min-width: 0;
   width: 100%;
-  min-height: 40px;
+  min-height: 54px;
 }
 
 .thumb-wrap {
   position: relative;
-  width: 42px;
-  height: 42px;
-  min-width: 42px;
+  width: 54px;
+  height: 54px;
+  min-width: 54px;
   flex: none;
 }
 
@@ -1096,7 +1106,7 @@
   width: 100%;
   height: 100%;
   padding: 0;
-  border-radius: 8px;
+  border-radius: 9px;
   border: 1px solid var(--border-strong);
   background: var(--bg-subtle);
   overflow: hidden;
@@ -3012,7 +3022,7 @@ dialog.stamp-settings-dialog[open] {
   .visit-table tbody td.col-check {
     grid-column: 1;
     grid-row: 1;
-    padding-top: 19px;
+    padding-top: 23px;
   }
 
   .visit-table tbody td.col-doc {
@@ -3023,12 +3033,13 @@ dialog.stamp-settings-dialog[open] {
   .doc-cell {
     gap: 16px;
     padding-bottom: 4px;
+    min-height: 64px;
   }
 
   .thumb-wrap {
-    width: 56px;
-    height: 56px;
-    min-width: 56px;
+    width: 64px;
+    height: 64px;
+    min-width: 64px;
   }
 
   .thumb-trigger {
@@ -3054,6 +3065,7 @@ dialog.stamp-settings-dialog[open] {
   .visit-table tbody td.col-status {
     grid-column: 3;
     grid-row: 1;
+    padding-top: 0;
     display: flex;
     flex-direction: column;
     align-items: flex-end;
@@ -3073,14 +3085,17 @@ dialog.stamp-settings-dialog[open] {
 
   .visit-table tbody td.col-date {
     grid-column: 1 / 3;
+    padding-top: 0;
   }
 
   .visit-table tbody td.col-location {
     grid-column: 3;
+    padding-top: 0;
   }
 
   .visit-table tbody td.col-uraian {
     grid-column: 1 / -1;
+    padding-top: 0;
   }
 
   .mobile-field-label {
@@ -3191,7 +3206,7 @@ dialog.stamp-settings-dialog[open] {
   }
 
   .visit-table tbody td.col-check {
-    padding-top: 21px;
+    padding-top: 25px;
   }
 
   .visit-table tbody td.col-doc {
@@ -3200,9 +3215,9 @@ dialog.stamp-settings-dialog[open] {
   }
 
   .thumb-wrap {
-    width: 60px;
-    height: 60px;
-    min-width: 60px;
+    width: 68px;
+    height: 68px;
+    min-width: 68px;
   }
 
   .thumb-edit-btn {
