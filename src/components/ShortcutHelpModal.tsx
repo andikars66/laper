@@ -59,6 +59,7 @@ export function ShortcutHelpModal({ open, onClose }: ShortcutHelpModalProps) {
     {
       title: 'Impor, Ekspor & Bantuan',
       items: [
+        { keys: [mod, 'O'], label: 'Tambah foto kunjungan (pilih file)' },
         { keys: [mod, 'V'], label: 'Tempel (paste) foto dari clipboard' },
         { keys: [mod, 'S'], label: 'Unduh Word gabungan (.docx)' },
         { keys: [mod, 'P'], label: 'Cetak laporan terpilih (A4 putih)' },

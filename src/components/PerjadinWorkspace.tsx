@@ -963,6 +963,13 @@ export function PerjadinWorkspace({
         return;
       }
 
+      // 2b. Add photos via file picker: Ctrl/Cmd + O (works on both empty canvas and active workspace)
+      if (mod && !e.shiftKey && !e.altKey && key === 'o') {
+        e.preventDefault();
+        if (!busy) photoInput.current?.click();
+        return;
+      }
+
       if (bulkItems.length === 0) return;
 
       // 3. Direct Word combined download: Ctrl/Cmd + S
@@ -1249,6 +1256,7 @@ export function PerjadinWorkspace({
                   type="button"
                   className="btn-secondary"
                   disabled={busy}
+                  title="Tambah foto kunjungan (Ctrl+O)"
                   onClick={() => photoInput.current?.click()}
                 >
                   <Plus size={16} aria-hidden="true" />
