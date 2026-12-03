@@ -33,21 +33,8 @@ export interface VisitSortState {
   direction: VisitSortDirection;
 }
 
-const SHORT_DAY_MAP: Record<string, string> = {
-  senin: 'Sen',
-  selasa: 'Sel',
-  rabu: 'Rab',
-  kamis: 'Kam',
-  jumat: 'Jum',
-  sabtu: 'Sab',
-  minggu: 'Min',
-};
-
-function getShortDayBadge(dayStr?: string, dateStr?: string): { short: string; full: string } | null {
-  const full = (dayStr || (dateStr ? getIndonesianDayName(dateStr) : '')).trim();
-  if (!full) return null;
-  const mapped = SHORT_DAY_MAP[full.toLowerCase()];
-  return { short: mapped || full.slice(0, 3), full };
+function getFullDayName(dayStr?: string, dateStr?: string): string {
+  return (dayStr || (dateStr ? getIndonesianDayName(dateStr) : '')).trim();
 }
 
 interface HoverZoomThumbProps {
@@ -1001,15 +988,15 @@ export function VisitSpreadsheet({
                       <div className="mobile-field-label" aria-hidden="true">Tanggal &amp; Hari</div>
                       <div className="date-cell-stack">
                         {(() => {
-                          const dayBadge = getShortDayBadge(x.dayStr, x.dateStr);
+                          const fullDay = getFullDayName(x.dayStr, x.dateStr);
                           return (
                             <DateTimeField
                               hideLabel
                               kind="date"
                               label={`Tanggal kunjungan ${x.fileName}`}
                               value={x.dateStr}
-                              prefixBadge={dayBadge?.short}
-                              prefixTitle={dayBadge?.full}
+                              prefixBadge={fullDay || undefined}
+                              prefixTitle={fullDay || undefined}
                               dataTableInput={`date-${rowIndex}`}
                               invalid={showValidation && dateMissing}
                               describedBy={showValidation && dateMissing ? missingId : undefined}
