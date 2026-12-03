@@ -260,7 +260,13 @@ export function LocationField({
         commitTypedText();
       }}
       onKeyDown={(e) => {
-        if ((e.ctrlKey || e.metaKey) && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+        if (
+          (e.ctrlKey || e.metaKey) &&
+          (e.key === 'ArrowDown' ||
+            e.key === 'ArrowUp' ||
+            e.key === 'Enter' ||
+            e.key.toLowerCase() === 'd')
+        ) {
           setOpen(false);
           commitTypedText();
           onInputKeyDown?.(e);
@@ -308,6 +314,12 @@ export function LocationField({
   );
 
   const shouldShowPopover = open && Boolean(text || scope);
+
+  useEffect(() => {
+    if (!shouldShowPopover || index < 0) return;
+    const activeOption = document.getElementById(`location-option-${uid}-${index}`);
+    activeOption?.scrollIntoView({ block: 'nearest' });
+  }, [shouldShowPopover, index, uid]);
 
   return (
     <div className="location-field">

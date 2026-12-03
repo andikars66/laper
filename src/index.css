@@ -1830,8 +1830,15 @@
   cursor: pointer;
 }
 
-.preset-menu-item:hover {
-  background: var(--bg-subtle);
+.preset-menu-item:hover,
+.preset-menu-item.is-active {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.preset-menu-item.is-active {
+  outline: 1px solid var(--accent-primary);
+  outline-offset: -1px;
 }
 
 .preset-menu-item.is-selected {

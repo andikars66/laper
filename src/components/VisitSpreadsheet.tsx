@@ -63,11 +63,47 @@ function CompactUraianCell({
 }: CompactUraianCellProps) {
   const [focused, setFocused] = useState(false);
   const [presetOpen, setPresetOpen] = useState(false);
+  const [presetActiveIndex, setPresetActiveIndex] = useState(-1);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const presetBtnRef = useRef<HTMLButtonElement>(null);
+  const presetItemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const value = item.uraianKegiatan || '';
 
   const matchedPreset = URAIAN_PRESETS.find((p) => p.text === value);
+
+  const applyPreset = (text: string, label: string) => {
+    onUpdateUraian(text, label);
+    setPresetOpen(false);
+    setPresetActiveIndex(-1);
+    textareaRef.current?.focus();
+  };
+
+  const presetMenuItems = [
+    ...URAIAN_VARIATION_GROUPS.map((g) => ({
+      key: `group:${g.id}`,
+      group: 'variasi' as const,
+      label: g.label,
+      selected: false,
+      onSelect: () => {
+        const chosen = g.variations[Math.floor(Math.random() * g.variations.length)];
+        applyPreset(chosen, `Uraian diisi variasi "${g.label}".`);
+      },
+    })),
+    ...URAIAN_PRESETS.filter((p) => p.category === 'pengawasan').map((p) => ({
+      key: p.id,
+      group: 'pengawasan' as const,
+      label: p.label,
+      selected: value === p.text,
+      onSelect: () => applyPreset(p.text, `Uraian diisi "${p.label}".`),
+    })),
+    ...URAIAN_PRESETS.filter((p) => p.category === 'pendataan').map((p) => ({
+      key: p.id,
+      group: 'pendataan' as const,
+      label: p.label,
+      selected: value === p.text,
+      onSelect: () => applyPreset(p.text, `Uraian diisi "${p.label}".`),
+    })),
+  ];
 
   useLayoutEffect(() => {
     const el = textareaRef.current;
@@ -82,11 +118,94 @@ function CompactUraianCell({
     }
   }, [focused, value]);
 
-  const applyPreset = (text: string, label: string) => {
-    onUpdateUraian(text, label);
-    setPresetOpen(false);
-    textareaRef.current?.focus();
-  };
+  // Reset active highlight when opening/closing the preset menu
+  useEffect(() => {
+    if (!presetOpen) {
+      setPresetActiveIndex(-1);
+      return;
+    }
+    const selectedIdx = presetMenuItems.findIndex((entry) => entry.selected);
+    setPresetActiveIndex(selectedIdx >= 0 ? selectedIdx : 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presetOpen]);
+
+  // Keep active preset item scrolled into view
+  useEffect(() => {
+    if (!presetOpen || presetActiveIndex < 0) return;
+    presetItemRefs.current[presetActiveIndex]?.scrollIntoView({ block: 'nearest' });
+  }, [presetOpen, presetActiveIndex]);
+
+  // Keyboard navigation (ArrowDown/ArrowUp/Home/End/Enter/Tab) while preset menu is open
+  useEffect(() => {
+    if (!presetOpen) return;
+
+    const onMenuKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') {
+        setPresetOpen(false);
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        e.stopPropagation();
+        setPresetActiveIndex((prev) =>
+          prev < presetMenuItems.length - 1 ? prev + 1 : presetMenuItems.length - 1
+        );
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        e.stopPropagation();
+        setPresetActiveIndex((prev) => (prev > 0 ? prev - 1 : 0));
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        e.stopPropagation();
+        setPresetActiveIndex(0);
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        e.stopPropagation();
+        setPresetActiveIndex(presetMenuItems.length - 1);
+      } else if (e.key === 'Enter' && !e.isComposing) {
+        if (presetActiveIndex >= 0 && presetMenuItems[presetActiveIndex]) {
+          e.preventDefault();
+          e.stopPropagation();
+          presetMenuItems[presetActiveIndex].onSelect();
+        }
+      }
+    };
+
+    document.addEventListener('keydown', onMenuKeyDown, true);
+    return () => document.removeEventListener('keydown', onMenuKeyDown, true);
+  });
+
+  const renderPresetGroup = (
+    groupKey: 'variasi' | 'pengawasan' | 'pendataan',
+    heading: string
+  ) => (
+    <>
+      <div className="preset-group-heading">{heading}</div>
+      {presetMenuItems.map((entry, idx) => {
+        if (entry.group !== groupKey) return null;
+        return (
+          <button
+            key={entry.key}
+            ref={(el) => {
+              presetItemRefs.current[idx] = el;
+            }}
+            type="button"
+            role="menuitem"
+            className={`preset-menu-item ${entry.selected ? 'is-selected' : ''} ${
+              idx === presetActiveIndex ? 'is-active' : ''
+            }`}
+            onMouseEnter={() => setPresetActiveIndex(idx)}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={entry.onSelect}
+          >
+            {entry.label}
+          </button>
+        );
+      })}
+    </>
+  );
 
   return (
     <div className={`uraian-cell ${focused ? 'is-expanded' : ''}`}>
@@ -150,47 +269,9 @@ function CompactUraianCell({
         ariaLabel="Pilih preset uraian kegiatan"
       >
         <div className="preset-popover-scroll">
-          <div className="preset-group-heading">Variasi Otomatis (Pilih Acak)</div>
-          {URAIAN_VARIATION_GROUPS.map((g) => (
-            <button
-              key={g.id}
-              type="button"
-              role="menuitem"
-              className="preset-menu-item"
-              onClick={() => {
-                const chosen = g.variations[Math.floor(Math.random() * g.variations.length)];
-                applyPreset(chosen, `Uraian diisi variasi "${g.label}".`);
-              }}
-            >
-              {g.label}
-            </button>
-          ))}
-
-          <div className="preset-group-heading">Pengawasan Lapangan</div>
-          {URAIAN_PRESETS.filter((p) => p.category === 'pengawasan').map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              role="menuitem"
-              className={`preset-menu-item ${value === p.text ? 'is-selected' : ''}`}
-              onClick={() => applyPreset(p.text, `Uraian diisi "${p.label}".`)}
-            >
-              {p.label}
-            </button>
-          ))}
-
-          <div className="preset-group-heading">Pendataan Lapangan</div>
-          {URAIAN_PRESETS.filter((p) => p.category === 'pendataan').map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              role="menuitem"
-              className={`preset-menu-item ${value === p.text ? 'is-selected' : ''}`}
-              onClick={() => applyPreset(p.text, `Uraian diisi "${p.label}".`)}
-            >
-              {p.label}
-            </button>
-          ))}
+          {renderPresetGroup('variasi', 'Variasi Otomatis (Pilih Acak)')}
+          {renderPresetGroup('pengawasan', 'Pengawasan Lapangan')}
+          {renderPresetGroup('pendataan', 'Pendataan Lapangan')}
         </div>
       </PortalPopover>
     </div>
