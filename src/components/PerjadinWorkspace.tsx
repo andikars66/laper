@@ -36,7 +36,13 @@ import type { LocationOption } from './ReportFields';
 import { AppHeader } from './AppHeader';
 import { SessionContextBar } from './SessionContextBar';
 import { ProgressiveEmptyCanvas } from './ProgressiveEmptyCanvas';
-import { VisitSpreadsheet, type DrawerTab } from './VisitSpreadsheet';
+import {
+  VisitSpreadsheet,
+  type DrawerTab,
+  type VisitSortDirection,
+  type VisitSortKey,
+  type VisitSortState,
+} from './VisitSpreadsheet';
 import { VisitDrawer } from './VisitDrawer';
 import { ToastViewport } from './ToastViewport';
 import { MagneticDropOverlay } from './MagneticDropOverlay';
@@ -51,6 +57,7 @@ interface Props {
   onReplacePhoto: (id: string, file: File) => Promise<void>;
   onRemovePhotos: (ids: string[], options?: { deferRevoke?: boolean }) => void;
   onRestorePhotos?: (entries: RestorableItem[]) => void;
+  onSortItems?: (comparator: (a: BulkPhotoItem, b: BulkPhotoItem) => number) => void;
   locationOptions: LocationOption[];
   bulkItems: BulkPhotoItem[];
   globalStampConfig: StampConfig;
@@ -76,6 +83,7 @@ export function PerjadinWorkspace({
   onReplacePhoto,
   onRemovePhotos,
   onRestorePhotos,
+  onSortItems,
   locationOptions,
   bulkItems,
   globalStampConfig,
@@ -93,6 +101,7 @@ export function PerjadinWorkspace({
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('Foto');
   const [stampSettingsOpen, setStampSettingsOpen] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
+  const [sortState, setSortState] = useState<VisitSortState | null>(null);
   const [showValidation, setShowValidation] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState('');
@@ -144,6 +153,7 @@ export function PerjadinWorkspace({
     if (bulkItems.length === 0) {
       setDrawerOpen(false);
       setShowValidation(false);
+      setSortState(null);
     }
   }, [bulkItems]);
 
@@ -195,25 +205,122 @@ export function PerjadinWorkspace({
   const allReady = bulkItems.length > 0 && readyCount === bulkItems.length;
   const readyPercent = bulkItems.length > 0 ? Math.round((readyCount / bulkItems.length) * 100) : 0;
 
+  const handleSort = useCallback(
+    (key: VisitSortKey) => {
+      if (!onSortItems || bulkItems.length < 2) return;
+      const nextDirection: VisitSortDirection =
+        sortState?.key === key && sortState.direction === 'asc' ? 'desc' : 'asc';
+      const dir = nextDirection === 'asc' ? 1 : -1;
+
+      const parseDateTimestamp = (raw?: string): number | null => {
+        const trimmed = (raw || '').trim();
+        if (!trimmed) return null;
+        const isoMatch = trimmed.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+        if (isoMatch) {
+          const t = Date.UTC(
+            parseInt(isoMatch[1], 10),
+            parseInt(isoMatch[2], 10) - 1,
+            parseInt(isoMatch[3], 10)
+          );
+          return Number.isNaN(t) ? null : t;
+        }
+        const dmyMatch = trimmed.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+        if (dmyMatch) {
+          const t = Date.UTC(
+            parseInt(dmyMatch[3], 10),
+            parseInt(dmyMatch[2], 10) - 1,
+            parseInt(dmyMatch[1], 10)
+          );
+          return Number.isNaN(t) ? null : t;
+        }
+        return null;
+      };
+
+      const getLocationSortText = (item: BulkPhotoItem): string => {
+        const resolved =
+          item.resolvedTarget && item.resolvedTarget.level !== 'none'
+            ? item.resolvedTarget.displayLabel
+            : '';
+        return (resolved || destination(item) || item.locationInput || '').trim();
+      };
+
+      const compareDates = (a: BulkPhotoItem, b: BulkPhotoItem, factor: number): number => {
+        const aRaw = (a.dateStr || '').trim();
+        const bRaw = (b.dateStr || '').trim();
+        if (!aRaw && !bRaw) return 0;
+        if (!aRaw) return 1;
+        if (!bRaw) return -1;
+
+        const aTs = parseDateTimestamp(aRaw);
+        const bTs = parseDateTimestamp(bRaw);
+        if (aTs !== null && bTs !== null) {
+          if (aTs !== bTs) return (aTs - bTs) * factor;
+        } else if (aTs !== null) {
+          return -1;
+        } else if (bTs !== null) {
+          return 1;
+        } else {
+          const textCmp = aRaw.localeCompare(bRaw, 'id', { numeric: true, sensitivity: 'base' });
+          if (textCmp !== 0) return textCmp * factor;
+        }
+        return 0;
+      };
+
+      const compareLocations = (a: BulkPhotoItem, b: BulkPhotoItem, factor: number): number => {
+        const aLoc = getLocationSortText(a);
+        const bLoc = getLocationSortText(b);
+        if (!aLoc && !bLoc) return 0;
+        if (!aLoc) return 1;
+        if (!bLoc) return -1;
+        return aLoc.localeCompare(bLoc, 'id', { numeric: true, sensitivity: 'base' }) * factor;
+      };
+
+      onSortItems((a, b) => {
+        const primary =
+          key === 'date' ? compareDates(a, b, dir) : compareLocations(a, b, dir);
+        if (primary !== 0) return primary;
+
+        const secondary =
+          key === 'date' ? compareLocations(a, b, 1) : compareDates(a, b, 1);
+        if (secondary !== 0) return secondary;
+
+        const timeCmp = (a.timeStr || '').localeCompare(b.timeStr || '', 'id', { numeric: true });
+        if (timeCmp !== 0) return timeCmp;
+
+        return a.fileName.localeCompare(b.fileName, 'id', { numeric: true, sensitivity: 'base' });
+      });
+
+      setSortState({ key, direction: nextDirection });
+    },
+    [onSortItems, bulkItems.length, sortState]
+  );
+
   const buildReport = useCallback(
-    (x: BulkPhotoItem): PerjadinReportItem => ({
-      id: x.id,
-      nama: x.namaPelaksanaPerjadin || profile.nama,
-      jabatan: x.jabatanPelaksanaPerjadin || profile.jabatan,
-      asalSatker: profile.asalSatker,
-      namaKegiatan: x.namaKegiatanPerjadin || profile.namaKegiatan || '',
-      nomorST: x.nomorSTPerjadin ?? profile.nomorST,
-      tanggalST: x.tanggalSTPerjadin ?? profile.tanggalST,
-      tujuan: destination(x),
-      dateStr: x.dateStr,
-      ...formatFormalIndonesianDate(x.dateStr),
-      hariTanggal: formatFormalIndonesianDate(x.dateStr).hariTanggal.replace(
-        /^[^,]+/,
-        x.dayStr || getIndonesianDayName(x.dateStr)
-      ),
-      uraian: x.uraianKegiatan || '',
-      photoTargetHeight: 185,
-    }),
+    (x: BulkPhotoItem): PerjadinReportItem => {
+      const hasDate = Boolean(x.dateStr?.trim());
+      const formal = hasDate
+        ? formatFormalIndonesianDate(x.dateStr)
+        : { hariTanggal: '', tanggalSurat: '', tanggalOnly: '' };
+      const dayOverride = x.dayStr || (hasDate ? getIndonesianDayName(x.dateStr) : '');
+      return {
+        id: x.id,
+        nama: x.namaPelaksanaPerjadin || profile.nama,
+        jabatan: x.jabatanPelaksanaPerjadin || profile.jabatan,
+        asalSatker: profile.asalSatker,
+        namaKegiatan: x.namaKegiatanPerjadin || profile.namaKegiatan || '',
+        nomorST: x.nomorSTPerjadin ?? profile.nomorST,
+        tanggalST: x.tanggalSTPerjadin ?? profile.tanggalST,
+        tujuan: destination(x),
+        dateStr: x.dateStr,
+        ...formal,
+        hariTanggal:
+          formal.hariTanggal && dayOverride
+            ? formal.hariTanggal.replace(/^[^,]+/, dayOverride)
+            : formal.hariTanggal || dayOverride,
+        uraian: x.uraianKegiatan || '',
+        photoTargetHeight: 185,
+      };
+    },
     [profile]
   );
 
@@ -225,9 +332,10 @@ export function PerjadinWorkspace({
       fontFamily: globalStampConfig.fontFamily || 'jakarta',
       iconMode: globalStampConfig.iconMode || 'clean-poly',
       themePreset: globalStampConfig.themePreset || 'hitam-putih',
-      dateStr: x?.dateStr || globalStampConfig.dateStr,
-      dayStr:
-        x?.dayStr || (x?.dateStr ? getIndonesianDayName(x.dateStr) : globalStampConfig.dayStr),
+      dateStr: x ? x.dateStr : globalStampConfig.dateStr,
+      dayStr: x
+        ? x.dayStr || (x.dateStr ? getIndonesianDayName(x.dateStr) : '')
+        : globalStampConfig.dayStr,
       timeStr: x?.timeStr || globalStampConfig.timeStr,
       coordStr: x?.coordStr || globalStampConfig.coordStr,
       tagStr: x?.tagStr || globalStampConfig.tagStr,
@@ -1204,6 +1312,8 @@ export function PerjadinWorkspace({
               busy={busy}
               showValidation={showValidation}
               locationOptions={locationOptions}
+              sortState={sortState}
+              onSort={handleSort}
               getMissingReason={getMissingReason}
               onToggleSelect={(id, checked) =>
                 setSelected((prev) =>

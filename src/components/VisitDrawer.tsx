@@ -172,7 +172,11 @@ export function VisitDrawer({
             </h2>
             <div className="drawer-subtitle-row">
               <span className="drawer-date-meta">
-                {item.dayStr || getIndonesianDayName(item.dateStr)}, {item.dateStr || 'Tanggal belum diisi'}
+                {item.dateStr
+                  ? [item.dayStr || getIndonesianDayName(item.dateStr), item.dateStr]
+                      .filter(Boolean)
+                      .join(', ')
+                  : 'Tanggal belum diisi'}
               </span>
               <span className={`status-pill is-compact ${isReady ? 'is-ready' : 'is-pending'}`}>
                 {isReady ? (

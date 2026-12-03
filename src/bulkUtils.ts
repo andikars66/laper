@@ -463,11 +463,11 @@ export async function applyParsedRowsToBulkItems(
       continue;
     }
 
-    const rowDate = matchedRow.tanggal || item.dateStr || getTodayDateString();
+    const rowDate = matchedRow.tanggal || item.dateStr || '';
     const nextDraft: BulkPhotoItem = {
       ...item,
       dateStr: rowDate,
-      dayStr: getIndonesianDayName(rowDate),
+      dayStr: rowDate ? getIndonesianDayName(rowDate) : '',
       timeStr: matchedRow.jam || item.timeStr || getRandomWorkingTime(),
       locationInput:
         matchedRow.lokasi !== undefined && matchedRow.lokasi !== ''
@@ -669,10 +669,10 @@ export async function exportBulkPhotosToZip(
 export async function createSpreadsheetDrafts(rows:ParsedSpreadsheetRow[], hierarchy:HierarchyPayload|null):Promise<BulkPhotoItem[]> {
  const drafts:BulkPhotoItem[]=[];
  for(let i=0;i<rows.length;i++){
-  const row=rows[i];const date=row.tanggal||getTodayDateString();
+  const row=rows[i];const date=row.tanggal||'';
   const draft:BulkPhotoItem={id:crypto.randomUUID(),photoMissing:true,expectedFileName:row.nama_foto,
    file:new File([],row.nama_foto||'photo-pending'),fileName:row.nama_foto||`Kunjungan ${i+1}`,thumbUrl:'',width:0,height:0,
-   dateStr:date,dayStr:getIndonesianDayName(date),timeStr:row.jam||getRandomWorkingTime(),locationInput:row.lokasi||'',
+   dateStr:date,dayStr:date?getIndonesianDayName(date):'',timeStr:row.jam||getRandomWorkingTime(),locationInput:row.lokasi||'',
    matchStatus:'empty',resolvedTarget:null,regionInfo:null,activeFeature:null,coordStr:row.koordinat||'',tagStr:'',customNote:row.catatan||'',
    uraianKegiatan:row.uraian,tujuanPerjadin:row.tujuan,namaKegiatanPerjadin:row.nama_kegiatan,nomorSTPerjadin:row.nomor_st,
    tanggalSTPerjadin:row.tanggal_st,namaPelaksanaPerjadin:row.nama_pelaksana,jabatanPelaksanaPerjadin:row.jabatan};

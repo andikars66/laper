@@ -6,6 +6,9 @@ import {
   ImagePlus,
   Sparkles,
   Camera,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 import type { BulkPhotoItem } from '../types';
 import { destination } from '../locationSearch';
@@ -15,6 +18,12 @@ import { DateTimeField, LocationField, type LocationOption } from './ReportField
 import { PortalPopover } from './PortalPopover';
 
 export type DrawerTab = 'Foto' | 'Laporan A4' | 'Detail Lanjutan';
+export type VisitSortKey = 'date' | 'location';
+export type VisitSortDirection = 'asc' | 'desc';
+export interface VisitSortState {
+  key: VisitSortKey;
+  direction: VisitSortDirection;
+}
 
 interface CompactUraianCellProps {
   item: BulkPhotoItem;
@@ -173,6 +182,8 @@ interface VisitSpreadsheetProps {
   busy: boolean;
   showValidation: boolean;
   locationOptions: LocationOption[];
+  sortState: VisitSortState | null;
+  onSort: (key: VisitSortKey) => void;
   getMissingReason: (item: BulkPhotoItem) => string;
   onToggleSelect: (id: string, checked: boolean) => void;
   onToggleSelectAll: (checked: boolean) => void;
@@ -190,6 +201,8 @@ export function VisitSpreadsheet({
   busy,
   showValidation,
   locationOptions,
+  sortState,
+  onSort,
   getMissingReason,
   onToggleSelect,
   onToggleSelectAll,
@@ -259,6 +272,32 @@ export function VisitSpreadsheet({
   const allSelected = rows.length > 0 && rows.every((r) => selected.includes(r.id));
   const someSelected = selected.length > 0 && !allSelected;
 
+  const getAriaSort = (key: VisitSortKey): 'ascending' | 'descending' | 'none' => {
+    if (sortState?.key !== key) return 'none';
+    return sortState.direction === 'asc' ? 'ascending' : 'descending';
+  };
+
+  const renderSortIcon = (key: VisitSortKey) => {
+    if (sortState?.key !== key) {
+      return <ArrowUpDown size={13} className="th-sort-icon is-idle" aria-hidden="true" />;
+    }
+    return sortState.direction === 'asc' ? (
+      <ArrowUp size={13} className="th-sort-icon is-active" aria-hidden="true" />
+    ) : (
+      <ArrowDown size={13} className="th-sort-icon is-active" aria-hidden="true" />
+    );
+  };
+
+  const dateSortNextLabel =
+    sortState?.key === 'date' && sortState.direction === 'asc'
+      ? 'Urutkan tanggal terbaru ke terlama'
+      : 'Urutkan tanggal terlama ke terbaru';
+
+  const locationSortNextLabel =
+    sortState?.key === 'location' && sortState.direction === 'asc'
+      ? 'Urutkan lokasi Z ke A'
+      : 'Urutkan lokasi A ke Z';
+
   return (
     <section className="spreadsheet-card" aria-label="Daftar kunjungan laporan">
       <div className="spreadsheet-scroll">
@@ -277,8 +316,32 @@ export function VisitSpreadsheet({
                 />
               </th>
               <th className="col-doc" scope="col">Dokumentasi</th>
-              <th className="col-date" scope="col">Tanggal / hari</th>
-              <th className="col-location" scope="col">Lokasi</th>
+              <th className="col-date col-sortable" scope="col" aria-sort={getAriaSort('date')}>
+                <button
+                  type="button"
+                  className={`th-sort-btn ${sortState?.key === 'date' ? 'is-active' : ''}`}
+                  aria-label={dateSortNextLabel}
+                  title={dateSortNextLabel}
+                  disabled={busy || rows.length < 2}
+                  onClick={() => onSort('date')}
+                >
+                  <span>Tanggal / hari</span>
+                  {renderSortIcon('date')}
+                </button>
+              </th>
+              <th className="col-location col-sortable" scope="col" aria-sort={getAriaSort('location')}>
+                <button
+                  type="button"
+                  className={`th-sort-btn ${sortState?.key === 'location' ? 'is-active' : ''}`}
+                  aria-label={locationSortNextLabel}
+                  title={locationSortNextLabel}
+                  disabled={busy || rows.length < 2}
+                  onClick={() => onSort('location')}
+                >
+                  <span>Lokasi</span>
+                  {renderSortIcon('location')}
+                </button>
+              </th>
               <th className="col-uraian" scope="col">Uraian kegiatan</th>
               <th className="col-status" scope="col">Status &amp; Pratinjau</th>
             </tr>

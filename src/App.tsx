@@ -44,7 +44,6 @@ import {
   getDescendingWorkdayDates,
   getIndonesianDayName,
   getRandomWorkingTime,
-  getTodayDateString,
   loadKecamatanBoundaries,
   sampleRandomPointInFeatures,
   toIsoDateValue,
@@ -99,11 +98,10 @@ export default function App() {
 
   // 4. Stamp Configuration State (Shared style settings + Single mode values)
   const [config, setConfig] = useState<StampConfig>(() => {
-    const today = getTodayDateString();
     const saved = loadSavedStampSettings();
     return {
-      dateStr: today,
-      dayStr: getIndonesianDayName(today) || 'Rabu',
+      dateStr: '',
+      dayStr: '',
       timeStr: getRandomWorkingTime(),
       timezoneLabel: 'WITA',
       coordStr: '',
@@ -473,7 +471,6 @@ export default function App() {
       const file = files[i];
       try {
         const { thumbUrl, width, height } = await createThumbnailFromFile(file);
-        const itemDate = getTodayDateString();
         const draft: BulkPhotoItem = {
           id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
           file,
@@ -482,8 +479,8 @@ export default function App() {
           thumbUrl,
           width,
           height,
-          dateStr: itemDate,
-          dayStr: getIndonesianDayName(itemDate),
+          dateStr: '',
+          dayStr: '',
           timeStr: getRandomWorkingTime(),
           locationInput: defaultLoc,
           matchStatus: 'empty',
@@ -1001,6 +998,9 @@ export default function App() {
               }
               return next;
             });
+          }}
+          onSortItems={(comparator) => {
+            setBulkItems((prev) => [...prev].sort(comparator));
           }}
           onAddPhotos={handleAddBulkFiles}
           activeSinglePhotoBlob={currentStampedBlob}
