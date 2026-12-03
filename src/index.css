@@ -11,6 +11,7 @@
     accent-color: var(--accent-primary);
     scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
     scrollbar-width: thin;
+    scrollbar-gutter: stable;
   }
 
   body {
@@ -87,6 +88,7 @@
     background-color: #ffffff !important;
     color: #000000 !important;
     color-scheme: light !important;
+    scrollbar-gutter: auto !important;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
@@ -595,7 +597,14 @@
 /* ==========================================================================
    Inline Session Bar (Konteks Kegiatan & ST)
    ========================================================================== */
+.session-bar-stage {
+  width: 100%;
+}
+
 .session-bar {
+  position: relative;
+  width: 100%;
+  margin: 0 auto 16px;
   display: grid;
   grid-template-columns: minmax(250px, 2fr) minmax(170px, 1.15fr) minmax(150px, 0.9fr);
   align-items: end;
@@ -605,7 +614,27 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-xs);
-  margin-bottom: 16px;
+  overflow: hidden;
+  transition: border-color 220ms ease, box-shadow 220ms ease;
+}
+
+.session-bar-sheen {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--accent-primary) 28%,
+    var(--accent-primary) 72%,
+    transparent 100%
+  );
+  transform-origin: center center;
+  transform: scaleX(0);
+  opacity: 0;
+  pointer-events: none;
 }
 
 .session-bar.is-highlighted {
@@ -615,7 +644,12 @@
 
 .session-bar.is-anticipating {
   border-color: var(--accent-primary);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow-md);
+}
+
+.session-bar.is-expanding {
+  border-color: color-mix(in srgb, var(--accent-primary) 55%, var(--border-subtle));
+  box-shadow: 0 6px 24px -10px color-mix(in srgb, var(--accent-primary) 35%, transparent), var(--shadow-xs);
 }
 
 .session-field {
@@ -640,7 +674,7 @@
    ========================================================================== */
 .progressive-canvas {
   max-width: 800px;
-  margin: 18px auto 0;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -657,6 +691,12 @@
   border: 1px solid var(--warning-border);
   color: var(--warning-text);
   font-size: 13px;
+}
+
+.onboarding-hint-centered {
+  max-width: 800px;
+  margin: 0 auto 16px;
+  overflow: hidden;
 }
 
 .onboarding-hint-copy {
@@ -1492,24 +1532,41 @@
   min-width: 0;
 }
 
+.uraian-measure-mirror {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  visibility: hidden;
+  pointer-events: none;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  padding: 8px 11px 38px 11px;
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
 .uraian-textarea {
   display: block;
+  box-sizing: border-box;
   min-height: 38px;
-  resize: vertical;
+  resize: none;
   line-height: 1.45;
-  transition: height var(--dur-med) var(--ease-out-expo), border-color var(--dur-fast) ease,
+  padding: 8px 86px 8px 11px;
+  white-space: pre-wrap;
+  overflow: hidden;
+  transition: padding 220ms var(--ease-out-expo), border-color var(--dur-fast) ease,
     box-shadow var(--dur-fast) ease;
 }
 
-.uraian-cell:not(.is-expanded) .uraian-textarea {
-  height: 38px;
-  max-height: 38px;
-  padding: 8px 86px 8px 11px;
-  line-height: 20px;
+.uraian-cell.is-collapsed-settled .uraian-textarea {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  resize: none;
 }
 
 .uraian-cell.is-expanded .uraian-textarea {
@@ -1535,7 +1592,7 @@
 .btn-preset-inline {
   position: absolute;
   right: 5px;
-  top: 5px;
+  bottom: 5px;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1550,13 +1607,7 @@
   font-weight: 600;
   cursor: pointer;
   flex: none;
-  transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease;
-}
-
-.uraian-cell.is-expanded .btn-preset-inline {
-  top: auto;
-  bottom: 6px;
-  right: 6px;
+  transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
 
 .btn-preset-inline:hover {

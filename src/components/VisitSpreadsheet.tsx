@@ -78,6 +78,12 @@ function CompactUraianCell({
 
   const matchedPreset = URAIAN_PRESETS.find((p) => p.text === value);
 
+  const COLLAPSED_HEIGHT = 38;
+  const mirrorRef = useRef<HTMLDivElement>(null);
+  const [expandedHeight, setExpandedHeight] = useState(112);
+  const [settledCollapsed, setSettledCollapsed] = useState(true);
+  const prevFocusedRef = useRef(false);
+
   const applyPreset = (text: string, label: string) => {
     onUpdateUraian(text, label);
     setPresetOpen(false);
@@ -112,18 +118,23 @@ function CompactUraianCell({
     })),
   ];
 
+  // Measure target expanded height via off-flow mirror div (never resets textarea height to 'auto')
   useLayoutEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
+    const mirror = mirrorRef.current;
+    if (!mirror) return;
     if (focused) {
-      el.style.height = 'auto';
-      const targetHeight = Math.min(240, Math.max(108, el.scrollHeight + 4));
-      el.style.height = `${targetHeight}px`;
-    } else {
-      el.style.height = '';
-      el.scrollTop = 0;
+      setSettledCollapsed(false);
+      const measured = Math.min(240, Math.max(112, mirror.scrollHeight + 4));
+      setExpandedHeight(measured);
+    } else if (textareaRef.current) {
+      textareaRef.current.scrollTop = 0;
     }
   }, [focused, value]);
+
+  const isFocusToggle = prevFocusedRef.current !== focused;
+  useEffect(() => {
+    prevFocusedRef.current = focused;
+  }, [focused]);
 
   // Reset active highlight when opening/closing the preset menu
   useEffect(() => {
@@ -215,9 +226,18 @@ function CompactUraianCell({
   );
 
   return (
-    <div className={`uraian-cell ${focused ? 'is-expanded' : ''}`}>
+    <div
+      className={`uraian-cell ${focused ? 'is-expanded' : ''} ${
+        !focused && settledCollapsed ? 'is-collapsed-settled' : ''
+      }`}
+    >
       <div className="uraian-field-wrap">
-        <textarea
+        <div ref={mirrorRef} className="uraian-measure-mirror" aria-hidden="true">
+          {value || ' '}
+          {'\n'}
+        </div>
+
+        <motion.textarea
           ref={textareaRef}
           rows={1}
           className="uraian-textarea"
@@ -228,8 +248,22 @@ function CompactUraianCell({
           placeholder="Ketik uraian kegiatan…"
           title={!focused && value.trim() ? value : undefined}
           value={value}
+          initial={false}
+          animate={{ height: focused ? expandedHeight : COLLAPSED_HEIGHT }}
+          transition={{
+            height: {
+              duration: isFocusToggle ? 0.28 : 0.16,
+              ease: [0.22, 1, 0.36, 1],
+            },
+          }}
+          onAnimationComplete={() => {
+            if (!focused) {
+              setSettledCollapsed(true);
+            }
+          }}
           onFocus={() => {
             onFocusRow();
+            setSettledCollapsed(false);
             setFocused(true);
           }}
           onBlur={() => setFocused(false)}
@@ -237,11 +271,21 @@ function CompactUraianCell({
           onKeyDown={onVerticalKey}
         />
 
-        {focused && (
-          <span className="uraian-expanded-meta" aria-hidden="true">
-            {matchedPreset ? matchedPreset.label : value.trim() ? 'Uraian kustom' : 'Belum diisi'}
-          </span>
-        )}
+        <AnimatePresence>
+          {focused && (
+            <motion.span
+              key="uraian-meta"
+              className="uraian-expanded-meta"
+              aria-hidden="true"
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 2 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
+            >
+              {matchedPreset ? matchedPreset.label : value.trim() ? 'Uraian kustom' : 'Belum diisi'}
+            </motion.span>
+          )}
+        </AnimatePresence>
 
         <motion.button
           ref={presetBtnRef}
@@ -496,6 +540,7 @@ export function VisitSpreadsheet({
 
   const allSelected = rows.length > 0 && rows.every((r) => selected.includes(r.id));
   const someSelected = selected.length > 0 && !allSelected;
+  const rowOrderKey = rows.map((r) => r.id).join('|');
 
   const getAriaSort = (key: VisitSortKey): 'ascending' | 'descending' | 'none' => {
     if (sortState?.key !== key) return 'none';
@@ -601,6 +646,7 @@ export function VisitSpreadsheet({
                   <motion.tr
                     key={x.id}
                     layout={enableRichRowMotion ? 'position' : false}
+                    layoutDependency={rowOrderKey}
                     initial={{ opacity: 0, y: enableRichRowMotion ? 10 : 0 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{

@@ -1,90 +1,41 @@
 import React, { useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { UploadCloud, FileSpreadsheet, ShieldCheck, UserRound, ArrowRight, Loader2 } from 'lucide-react';
-import type { PerjadinProfile } from '../perjadinTypes';
-import { SessionContextBar } from './SessionContextBar';
+import { UploadCloud, FileSpreadsheet, ShieldCheck, Loader2 } from 'lucide-react';
 import { macroSpring, snappySpring, smoothTween, tactileTap } from '../motionPresets';
 
 interface ProgressiveEmptyCanvasProps {
-  profile: PerjadinProfile;
-  onChangeProfile: (next: PerjadinProfile) => void;
   onUploadFiles: (files: FileList | null) => void;
   onDownloadTemplate?: () => void;
-  onOpenProfile: () => void;
   busy: boolean;
   anticipating?: boolean;
   progress?: string;
-  activityInputRef: React.RefObject<HTMLInputElement | null>;
 }
 
 /**
  * Progressive Canvas entry point shown when 0 visits exist.
- * Single clear CTA for photos or Excel/CSV, plus morphing SessionContextBar & Loading Bridge.
+ * Renders the centered Hero Dropzone & Loading Bridge directly beneath the persistent SessionContextBar.
  */
 export function ProgressiveEmptyCanvas({
-  profile,
-  onChangeProfile,
   onUploadFiles,
   onDownloadTemplate,
-  onOpenProfile,
   busy,
   anticipating = false,
   progress = '',
-  activityInputRef,
 }: ProgressiveEmptyCanvasProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const missingProfile = !profile.nama.trim();
   const isLoading = busy || anticipating;
 
   return (
     <motion.div
       className="progressive-canvas"
-      id="workspace-main"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
       transition={smoothTween}
     >
-      <AnimatePresence initial={false}>
-        {missingProfile && (
-          <motion.div
-            key="onboarding-hint"
-            className="onboarding-hint"
-            role="note"
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8, height: 0, marginBottom: 0, paddingTop: 0, paddingBottom: 0 }}
-            transition={snappySpring}
-          >
-            <div className="onboarding-hint-copy">
-              <UserRound size={16} aria-hidden="true" />
-              <span>
-                <strong>Identitas pelaksana belum diisi.</strong> Simpan sekali di browser agar otomatis terisi di semua laporan.
-              </span>
-            </div>
-            <motion.button
-              type="button"
-              className="btn-secondary btn-sm"
-              whileTap={tactileTap}
-              onClick={onOpenProfile}
-            >
-              Isi profil <ArrowRight size={14} aria-hidden="true" />
-            </motion.button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <SessionContextBar
-        profile={profile}
-        onChangeProfile={onChangeProfile}
-        activityInputRef={activityInputRef}
-        compact
-        anticipating={anticipating}
-      />
-
       <motion.section
         className={`hero-dropzone ${isLoading ? 'is-loading-bridge' : ''}`}
         aria-label="Area unggah foto atau Excel"
-        initial={{ opacity: 0, y: 18, scale: 0.97 }}
+        initial={{ opacity: 0, y: 16, scale: 0.975 }}
         animate={
           isLoading
             ? { opacity: 1, y: 0, scale: 0.985 }

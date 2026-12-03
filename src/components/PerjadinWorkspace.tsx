@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, LayoutGroup, MotionConfig, motion } from 'framer-motion';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
   Plus,
   FileSpreadsheet,
@@ -12,6 +12,8 @@ import {
   X,
   CheckCircle2,
   ArrowUpRight,
+  ArrowRight,
+  UserRound,
   Sparkles,
   Loader2,
 } from 'lucide-react';
@@ -142,11 +144,30 @@ export function PerjadinWorkspace({
   const exportTriggerRef = useRef<HTMLButtonElement>(null);
   const profileNameInputRef = useRef<HTMLInputElement>(null);
   const activityInputRef = useRef<HTMLInputElement>(null);
+  const sessionStageRef = useRef<HTMLDivElement>(null);
+  const [sessionTrackWidth, setSessionTrackWidth] = useState(0);
   const drawerReturnFocusRef = useRef<HTMLElement | null>(null);
   const dragDepthRef = useRef(0);
   const pasteSeqRef = useRef(0);
   const lastSelectedIdRef = useRef<string | null>(null);
   const undoBufferRef = useRef<RestorableItem[] | null>(null);
+
+  useEffect(() => {
+    const el = sessionStageRef.current;
+    if (!el) return;
+    const measure = () => {
+      const w = Math.round(el.clientWidth);
+      if (w > 0) setSessionTrackWidth(w);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const [bitmap, setBitmap] = useState<{ image: ImageBitmap; file: File } | null>(null);
 
@@ -1187,8 +1208,7 @@ export function PerjadinWorkspace({
 
   return (
     <MotionConfig reducedMotion="user">
-      <LayoutGroup id="laper-workspace">
-        <div className="laper-shell">
+      <div className="laper-shell">
       {/* Hidden file inputs */}
       <input
         ref={replacementInput}
@@ -1264,55 +1284,86 @@ export function PerjadinWorkspace({
         profileNameInputRef={profileNameInputRef}
       />
 
-      <main className="workspace-container">
-        <AnimatePresence>
-          {busy && progress && bulkItems.length > 0 && (
+      <main className="workspace-container" id="workspace-main">
+        <AnimatePresence initial={false}>
+          {bulkItems.length === 0 && !profile.nama.trim() && (
             <motion.div
-              key="busy-banner"
-              className="busy-banner"
-              role="status"
-              aria-live="polite"
-              initial={{ opacity: 0, y: -10, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.98 }}
+              key="onboarding-hint"
+              className="onboarding-hint onboarding-hint-centered"
+              role="note"
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8, height: 0, marginBottom: 0, paddingTop: 0, paddingBottom: 0 }}
               transition={snappySpring}
             >
-              <Loader2 size={16} className="spin-icon" aria-hidden="true" />
-              <span>{progress}</span>
+              <div className="onboarding-hint-copy">
+                <UserRound size={16} aria-hidden="true" />
+                <span>
+                  <strong>Identitas pelaksana belum diisi.</strong> Simpan sekali di browser agar otomatis terisi di semua laporan.
+                </span>
+              </div>
+              <motion.button
+                type="button"
+                className="btn-secondary btn-sm"
+                whileTap={tactileTap}
+                onClick={() => {
+                  setProfileOpen(true);
+                  window.requestAnimationFrame(() => profileNameInputRef.current?.focus());
+                }}
+              >
+                Isi profil <ArrowRight size={14} aria-hidden="true" />
+              </motion.button>
             </motion.div>
           )}
         </AnimatePresence>
 
-        {bulkItems.length === 0 ? (
-          <ProgressiveEmptyCanvas
+        {/* Persistent Session Context Bar: centered in State 0, unfurls symmetrically left & right to full width in State >= 1 */}
+        <div ref={sessionStageRef} className="session-bar-stage">
+          <SessionContextBar
             profile={profile}
             onChangeProfile={setProfile}
+            activityInputRef={activityInputRef}
+            highlightActivity={showValidation && bulkItems.length > 0}
+            compact={bulkItems.length === 0}
+            anticipating={anticipating}
+            trackWidth={sessionTrackWidth}
+          />
+        </div>
+
+        {bulkItems.length === 0 ? (
+          <ProgressiveEmptyCanvas
             onUploadFiles={(files) => void uploadMixedFiles(files)}
             onDownloadTemplate={onDownloadExcelTemplate}
-            onOpenProfile={() => {
-              setProfileOpen(true);
-              window.requestAnimationFrame(() => profileNameInputRef.current?.focus());
-            }}
             busy={busy}
             anticipating={anticipating}
             progress={progress}
-            activityInputRef={activityInputRef}
           />
         ) : (
-          <div className="active-workspace" id="workspace-main">
-            <SessionContextBar
-              profile={profile}
-              onChangeProfile={setProfile}
-              activityInputRef={activityInputRef}
-              highlightActivity={showValidation}
-            />
+          <div className="active-workspace">
+            <AnimatePresence>
+              {busy && progress && (
+                <motion.div
+                  key="busy-banner"
+                  className="busy-banner"
+                  role="status"
+                  aria-live="polite"
+                  initial={{ opacity: 0, y: -8, scale: 0.99 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -6, scale: 0.99 }}
+                  transition={snappySpring}
+                >
+                  <Loader2 size={16} className="spin-icon" aria-hidden="true" />
+                  <span>{progress}</span>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             {/* Action & Readiness Bar (Choreographed Stagger Entry) */}
             <motion.div
               className="action-readiness-bar"
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ ...macroSpring, delay: 0.06 }}
+              transition={{ ...macroSpring, delay: 0.1 }}
             >
               <div className="bar-group-left">
                 <motion.button
@@ -1757,8 +1808,7 @@ export function PerjadinWorkspace({
         onPause={pause}
         onResume={resume}
       />
-        </div>
-      </LayoutGroup>
+      </div>
     </MotionConfig>
   );
 }
