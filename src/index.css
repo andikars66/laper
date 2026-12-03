@@ -938,8 +938,9 @@
 
 .visit-table {
   width: 100%;
+  min-width: 1080px;
   border-collapse: collapse;
-  table-layout: auto;
+  table-layout: fixed;
 }
 
 .visit-table thead th {
@@ -1045,27 +1046,23 @@
 }
 
 .visit-table .col-doc {
-  width: 192px;
-  min-width: 172px;
+  width: 168px;
 }
 
 .visit-table .col-date {
-  width: 188px;
-  min-width: 180px;
+  width: 186px;
 }
 
 .visit-table .col-location {
   width: 248px;
-  min-width: 210px;
 }
 
 .visit-table .col-uraian {
-  min-width: 260px;
+  width: auto;
 }
 
 .visit-table .col-status {
-  width: 214px;
-  min-width: 204px;
+  width: 212px;
 }
 
 .visit-table thead th.col-status {
@@ -1080,7 +1077,9 @@
 .doc-cell {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
   min-height: 38px;
 }
 
@@ -1153,20 +1152,25 @@
 }
 
 .doc-meta {
+  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 
 .doc-filename {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
   line-height: 1.3;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .doc-badges {
@@ -2869,6 +2873,8 @@ dialog.stamp-settings-dialog[open] {
   .visit-table tbody {
     display: block;
     width: 100%;
+    min-width: 0;
+    table-layout: auto;
   }
 
   .visit-table thead {
