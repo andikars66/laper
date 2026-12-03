@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, LayoutGroup, MotionConfig, motion } from 'framer-motion';
 import {
   Plus,
   FileSpreadsheet,
@@ -49,6 +50,13 @@ import { MagneticDropOverlay } from './MagneticDropOverlay';
 import { PortalPopover } from './PortalPopover';
 import { ShortcutHelpModal } from './ShortcutHelpModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
+import {
+  STATE_TRANSITION_ANTICIPATION_MS,
+  macroSpring,
+  snappySpring,
+  smoothTween,
+  tactileTap,
+} from '../motionPresets';
 
 export interface RestorableItem {
   item: BulkPhotoItem;
@@ -108,6 +116,7 @@ export function PerjadinWorkspace({
   const [sortState, setSortState] = useState<VisitSortState | null>(null);
   const [showValidation, setShowValidation] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [anticipating, setAnticipating] = useState(false);
   const [progress, setProgress] = useState('');
   const [photoSrc, setPhotoSrc] = useState('');
   const [photoLoading, setPhotoLoading] = useState(false);
@@ -115,7 +124,15 @@ export function PerjadinWorkspace({
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [dragActive, setDragActive] = useState(false);
 
-  const { notice, setMessage, dismiss, triggerAction, pause, resume } = useNotice();
+  const {
+    notice,
+    paused: noticePaused,
+    setMessage,
+    dismiss,
+    triggerAction,
+    pause,
+    resume,
+  } = useNotice();
 
   const photoInput = useRef<HTMLInputElement>(null);
   const importInput = useRef<HTMLInputElement>(null);
@@ -532,9 +549,11 @@ export function PerjadinWorkspace({
   const addPhotosOnly = useCallback(
     async (files: FileList | null) => {
       if (!files || busy) return;
+      const fromEmpty = bulkItems.length === 0;
       setBusy(true);
+      if (fromEmpty) setAnticipating(true);
       setMessage(null);
-      setProgress('Menambahkan foto kunjungan…');
+      setProgress(fromEmpty ? 'Menyiapkan ruang kerja…' : 'Menambahkan foto kunjungan…');
       try {
         const photos = Array.from(files).filter(
           (f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp)$/i.test(f.name)
@@ -543,6 +562,9 @@ export function PerjadinWorkspace({
           throw new Error(
             'Pilih file gambar (.jpg, .png, .webp). Gunakan Impor Excel untuk file spreadsheet.'
           );
+        }
+        if (fromEmpty) {
+          await new Promise((r) => window.setTimeout(r, STATE_TRANSITION_ANTICIPATION_MS));
         }
         const transfer = new DataTransfer();
         photos.forEach((f) => transfer.items.add(f));
@@ -559,19 +581,22 @@ export function PerjadinWorkspace({
           'error'
         );
       } finally {
+        setAnticipating(false);
         setBusy(false);
         setProgress('');
       }
     },
-    [busy, onAddPhotos, setMessage]
+    [busy, bulkItems.length, onAddPhotos, setMessage]
   );
 
   const uploadMixedFiles = useCallback(
     async (files: FileList | null) => {
       if (!files || !files.length || busy) return;
+      const fromEmpty = bulkItems.length === 0;
       setBusy(true);
+      if (fromEmpty) setAnticipating(true);
       setMessage(null);
-      setProgress('Membaca file…');
+      setProgress(fromEmpty ? 'Menyiapkan ruang kerja…' : 'Membaca file…');
       try {
         const photos = Array.from(files).filter(
           (f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp)$/i.test(f.name)
@@ -579,6 +604,12 @@ export function PerjadinWorkspace({
         const sheets = Array.from(files).filter((f) => /\.(xlsx?|csv)$/i.test(f.name));
         if (sheets.length > 1) {
           throw new Error('Pilih maksimal satu file Excel/CSV dalam satu proses impor.');
+        }
+        if (!photos.length && !sheets.length) {
+          throw new Error('Format file tidak didukung. Pilih gambar atau Excel/CSV.');
+        }
+        if (fromEmpty) {
+          await new Promise((r) => window.setTimeout(r, STATE_TRANSITION_ANTICIPATION_MS));
         }
         if (sheets.length) {
           const ok = await onImportSpreadsheet?.(sheets[0]);
@@ -588,9 +619,6 @@ export function PerjadinWorkspace({
           const transfer = new DataTransfer();
           photos.forEach((f) => transfer.items.add(f));
           await onAddPhotos(transfer.files, true, active?.id, !sheets.length && bulkItems.length === 0);
-        }
-        if (!photos.length && !sheets.length) {
-          throw new Error('Format file tidak didukung. Pilih gambar atau Excel/CSV.');
         }
         setMessage(
           sheets.length
@@ -608,6 +636,7 @@ export function PerjadinWorkspace({
           'error'
         );
       } finally {
+        setAnticipating(false);
         setBusy(false);
         setProgress('');
       }
@@ -1157,7 +1186,9 @@ export function PerjadinWorkspace({
     : `Semua ${bulkItems.length} laporan`;
 
   return (
-    <div className="laper-shell">
+    <MotionConfig reducedMotion="user">
+      <LayoutGroup id="laper-workspace">
+        <div className="laper-shell">
       {/* Hidden file inputs */}
       <input
         ref={replacementInput}
@@ -1234,12 +1265,23 @@ export function PerjadinWorkspace({
       />
 
       <main className="workspace-container">
-        {busy && progress && (
-          <div className="busy-banner" role="status" aria-live="polite">
-            <Loader2 size={16} className="spin-icon" aria-hidden="true" />
-            <span>{progress}</span>
-          </div>
-        )}
+        <AnimatePresence>
+          {busy && progress && bulkItems.length > 0 && (
+            <motion.div
+              key="busy-banner"
+              className="busy-banner"
+              role="status"
+              aria-live="polite"
+              initial={{ opacity: 0, y: -10, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.98 }}
+              transition={snappySpring}
+            >
+              <Loader2 size={16} className="spin-icon" aria-hidden="true" />
+              <span>{progress}</span>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {bulkItems.length === 0 ? (
           <ProgressiveEmptyCanvas
@@ -1252,6 +1294,8 @@ export function PerjadinWorkspace({
               window.requestAnimationFrame(() => profileNameInputRef.current?.focus());
             }}
             busy={busy}
+            anticipating={anticipating}
+            progress={progress}
             activityInputRef={activityInputRef}
           />
         ) : (
@@ -1263,33 +1307,40 @@ export function PerjadinWorkspace({
               highlightActivity={showValidation}
             />
 
-            {/* Action & Readiness Bar */}
-            <div className="action-readiness-bar">
+            {/* Action & Readiness Bar (Choreographed Stagger Entry) */}
+            <motion.div
+              className="action-readiness-bar"
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ ...macroSpring, delay: 0.06 }}
+            >
               <div className="bar-group-left">
-                <button
+                <motion.button
                   type="button"
                   className="btn-secondary"
                   disabled={busy}
                   title="Tambah foto kunjungan (Ctrl+O)"
+                  whileTap={tactileTap}
                   onClick={() => photoInput.current?.click()}
                 >
                   <Plus size={16} aria-hidden="true" />
                   <span>Tambah foto</span>
-                </button>
+                </motion.button>
 
-                <button
+                <motion.button
                   ref={importTriggerRef}
                   type="button"
                   className="btn-secondary"
                   disabled={busy}
                   aria-expanded={importMenuOpen}
                   aria-haspopup="menu"
+                  whileTap={tactileTap}
                   onClick={() => setImportMenuOpen((prev) => !prev)}
                 >
                   <FileSpreadsheet size={16} aria-hidden="true" />
                   <span>Impor Excel</span>
                   <ChevronDown size={14} aria-hidden="true" />
-                </button>
+                </motion.button>
 
                 <PortalPopover
                   open={importMenuOpen}
@@ -1342,7 +1393,15 @@ export function PerjadinWorkspace({
                   <span className="readiness-count">
                     {allReady ? (
                       <>
-                        <CheckCircle2 size={15} className="ready-check-icon" aria-hidden="true" />
+                        <motion.span
+                          key="all-ready-check"
+                          className="ready-check-wrap"
+                          initial={{ scale: 0.45, rotate: -18 }}
+                          animate={{ scale: 1, rotate: 0 }}
+                          transition={snappySpring}
+                        >
+                          <CheckCircle2 size={15} className="ready-check-icon" aria-hidden="true" />
+                        </motion.span>
                         <strong>Semua {bulkItems.length} laporan siap diunduh</strong>
                       </>
                     ) : (
@@ -1370,35 +1429,42 @@ export function PerjadinWorkspace({
                   aria-valuemax={bulkItems.length}
                   aria-label="Progres kelengkapan laporan"
                 >
-                  <div className="readiness-fill" style={{ width: `${readyPercent}%` }} />
+                  <motion.div
+                    className="readiness-fill"
+                    initial={false}
+                    animate={{ width: `${readyPercent}%` }}
+                    transition={snappySpring}
+                  />
                 </div>
               </div>
 
               {/* Preview & Split Export CTA */}
               <div className="bar-group-right">
-                <button
+                <motion.button
                   type="button"
                   className="btn-secondary"
                   disabled={!active}
+                  whileTap={tactileTap}
                   onClick={(e) => active && openDrawer(active.id, 'Foto', e.currentTarget)}
                 >
                   <PanelRightOpen size={16} aria-hidden="true" />
                   <span>Pratinjau &amp; Detail</span>
-                </button>
+                </motion.button>
 
                 <div className="split-export-group">
-                  <button
+                  <motion.button
                     type="button"
                     className={`btn-primary split-main ${allReady ? 'is-ready-cta' : ''}`}
                     disabled={busy || !bulkItems.length}
+                    whileTap={tactileTap}
                     onClick={() => void handleDownload('docx')}
                   >
                     <Download size={16} aria-hidden="true" />
                     <span>
                       Unduh Word{selected.length ? ` (${selected.length})` : ''}
                     </span>
-                  </button>
-                  <button
+                  </motion.button>
+                  <motion.button
                     ref={exportTriggerRef}
                     type="button"
                     className={`btn-primary split-chevron ${allReady ? 'is-ready-cta' : ''}`}
@@ -1406,10 +1472,11 @@ export function PerjadinWorkspace({
                     aria-expanded={exportMenuOpen}
                     aria-haspopup="menu"
                     aria-label="Opsi ekspor lainnya (ZIP dan Cetak)"
+                    whileTap={tactileTap}
                     onClick={() => setExportMenuOpen((prev) => !prev)}
                   >
                     <ChevronDown size={16} aria-hidden="true" />
-                  </button>
+                  </motion.button>
                 </div>
 
                 <PortalPopover
@@ -1471,90 +1538,110 @@ export function PerjadinWorkspace({
                   </div>
                 </PortalPopover>
               </div>
-            </div>
+            </motion.div>
 
             {/* Contextual Selection Toolbar */}
-            {selected.length > 0 && (
-              <div className="selection-bar" role="region" aria-label="Aksi kunjungan terpilih">
-                <div className="selection-count-chip">
-                  <strong>{selected.length}</strong> kunjungan dipilih
-                </div>
+            <AnimatePresence initial={false}>
+              {selected.length > 0 && (
+                <motion.div
+                  key="selection-bar"
+                  className="selection-bar-wrap"
+                  initial={{ opacity: 0, height: 0, y: -6 }}
+                  animate={{ opacity: 1, height: 'auto', y: 0 }}
+                  exit={{ opacity: 0, height: 0, y: -6 }}
+                  transition={smoothTween}
+                  style={{ overflow: 'hidden' }}
+                >
+                  <div className="selection-bar" role="region" aria-label="Aksi kunjungan terpilih">
+                    <div className="selection-count-chip">
+                      <strong>{selected.length}</strong> kunjungan dipilih
+                    </div>
 
-                <div className="selection-bulk-uraian">
-                  <Sparkles size={15} className="selection-sparkle" aria-hidden="true" />
-                  <select
-                    aria-label="Isi uraian serentak untuk laporan terpilih"
-                    value=""
-                    onChange={(e) => applyBulkUraian(e.target.value)}
-                  >
-                    <option value="">Isi uraian serentak (Variasi Otomatis / Preset)…</option>
-                    <optgroup label="Variasi Otomatis (Konteks Sama, Narasi Berbeda)">
-                      {URAIAN_VARIATION_GROUPS.map((g) => (
-                        <option key={g.id} value={`group:${g.id}`}>
-                          {g.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="Pengawasan Lapangan">
-                      {URAIAN_PRESETS.filter((p) => p.category === 'pengawasan').map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="Pendataan Lapangan">
-                      {URAIAN_PRESETS.filter((p) => p.category === 'pendataan').map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                  </select>
-                </div>
+                    <div className="selection-bulk-uraian">
+                      <Sparkles size={15} className="selection-sparkle" aria-hidden="true" />
+                      <select
+                        aria-label="Isi uraian serentak untuk laporan terpilih"
+                        value=""
+                        onChange={(e) => applyBulkUraian(e.target.value)}
+                      >
+                        <option value="">Isi uraian serentak (Variasi Otomatis / Preset)…</option>
+                        <optgroup label="Variasi Otomatis (Konteks Sama, Narasi Berbeda)">
+                          {URAIAN_VARIATION_GROUPS.map((g) => (
+                            <option key={g.id} value={`group:${g.id}`}>
+                              {g.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="Pengawasan Lapangan">
+                          {URAIAN_PRESETS.filter((p) => p.category === 'pengawasan').map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="Pendataan Lapangan">
+                          {URAIAN_PRESETS.filter((p) => p.category === 'pendataan').map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                      </select>
+                    </div>
 
-                <div className="selection-actions">
-                  <button
-                    type="button"
-                    className="btn-danger-ghost btn-sm"
-                    disabled={busy}
-                    onClick={() => setPendingDeleteIds([...selected])}
-                  >
-                    <Trash2 size={14} aria-hidden="true" />
-                    <span>Hapus ({selected.length})</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-ghost btn-sm"
-                    onClick={() => setSelected([])}
-                  >
-                    <X size={14} aria-hidden="true" />
-                    <span>Batal pilih</span>
-                  </button>
-                </div>
-              </div>
-            )}
+                    <div className="selection-actions">
+                      <motion.button
+                        type="button"
+                        className="btn-danger-ghost btn-sm"
+                        disabled={busy}
+                        whileTap={tactileTap}
+                        onClick={() => setPendingDeleteIds([...selected])}
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                        <span>Hapus ({selected.length})</span>
+                      </motion.button>
+                      <motion.button
+                        type="button"
+                        className="btn-ghost btn-sm"
+                        whileTap={tactileTap}
+                        onClick={() => setSelected([])}
+                      >
+                        <X size={14} aria-hidden="true" />
+                        <span>Batal pilih</span>
+                      </motion.button>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             {/* Main Spreadsheet (Desktop) / Stacked Cards (Mobile) */}
-            <VisitSpreadsheet
-              rows={bulkItems}
-              activeId={active?.id || ''}
-              selected={selected}
-              busy={busy}
-              showValidation={showValidation}
-              locationOptions={locationOptions}
-              sortState={sortState}
-              onSort={handleSort}
-              getMissingReason={getMissingReason}
-              onToggleSelect={handleToggleSelect}
-              onToggleSelectAll={(checked) =>
-                setSelected(checked ? bulkItems.map((x) => x.id) : [])
-              }
-              onFocusRow={setActiveId}
-              onOpenDrawer={openDrawer}
-              onChooseReplacement={chooseReplacement}
-              onUpdateItem={(id, patch, resolve) => onUpdateBulkItem?.(id, patch, resolve)}
-              onPresetNotice={(msg, tone = 'success') => setMessage(msg, tone)}
-            />
+            <motion.div
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ ...macroSpring, delay: 0.12 }}
+            >
+              <VisitSpreadsheet
+                rows={bulkItems}
+                activeId={active?.id || ''}
+                selected={selected}
+                busy={busy}
+                showValidation={showValidation}
+                locationOptions={locationOptions}
+                sortState={sortState}
+                onSort={handleSort}
+                getMissingReason={getMissingReason}
+                onToggleSelect={handleToggleSelect}
+                onToggleSelectAll={(checked) =>
+                  setSelected(checked ? bulkItems.map((x) => x.id) : [])
+                }
+                onFocusRow={setActiveId}
+                onOpenDrawer={openDrawer}
+                onChooseReplacement={chooseReplacement}
+                onUpdateItem={(id, patch, resolve) => onUpdateBulkItem?.(id, patch, resolve)}
+                onPresetNotice={(msg, tone = 'success') => setMessage(msg, tone)}
+              />
+            </motion.div>
 
             {/* Mobile Sticky Bottom Action Bar (Thumb Zone) */}
             <div className={`mobile-bottom-bar ${allReady ? 'is-complete' : ''}`} role="region" aria-label="Aksi cepat mobile">
@@ -1563,29 +1650,36 @@ export function PerjadinWorkspace({
                   {readyCount}/{bulkItems.length} siap
                 </span>
                 <div className="readiness-track is-thin">
-                  <div className="readiness-fill" style={{ width: `${readyPercent}%` }} />
+                  <motion.div
+                    className="readiness-fill"
+                    initial={false}
+                    animate={{ width: `${readyPercent}%` }}
+                    transition={snappySpring}
+                  />
                 </div>
               </div>
               {allReady ? (
-                <button
+                <motion.button
                   type="button"
                   className="btn-primary is-ready-cta"
                   disabled={busy}
+                  whileTap={tactileTap}
                   onClick={() => void handleDownload('docx')}
                 >
                   <Download size={16} aria-hidden="true" />
                   <span>Unduh Word</span>
-                </button>
+                </motion.button>
               ) : (
-                <button
+                <motion.button
                   type="button"
                   className="btn-primary"
                   disabled={busy}
+                  whileTap={tactileTap}
                   onClick={() => jumpToFirstIncomplete(bulkItems)}
                 >
                   <span>Lengkapi berikutnya</span>
                   <ArrowUpRight size={15} aria-hidden="true" />
-                </button>
+                </motion.button>
               )}
             </div>
           </div>
@@ -1657,11 +1751,14 @@ export function PerjadinWorkspace({
       {/* Permanently Mounted Floating Toast Container */}
       <ToastViewport
         notice={notice}
+        paused={noticePaused}
         onDismiss={dismiss}
         onAction={triggerAction}
         onPause={pause}
         onResume={resume}
       />
-    </div>
+        </div>
+      </LayoutGroup>
+    </MotionConfig>
   );
 }

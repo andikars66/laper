@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   CheckCircle2,
   AlertCircle,
@@ -16,6 +17,12 @@ import { getIndonesianDayName } from '../spatial';
 import { URAIAN_PRESETS, URAIAN_VARIATION_GROUPS } from '../perjadinTypes';
 import { DateTimeField, LocationField, type LocationOption } from './ReportFields';
 import { PortalPopover } from './PortalPopover';
+import {
+  SMART_MOTION_ROW_THRESHOLD,
+  rowSpring,
+  snappySpring,
+  tactileTap,
+} from '../motionPresets';
 
 export type DrawerTab = 'Foto' | 'Laporan A4' | 'Detail Lanjutan';
 export type VisitSortKey = 'date' | 'location';
@@ -236,13 +243,14 @@ function CompactUraianCell({
           </span>
         )}
 
-        <button
+        <motion.button
           ref={presetBtnRef}
           type="button"
           className="btn-preset-inline"
           aria-expanded={presetOpen}
           aria-haspopup="menu"
           aria-label={`Pilih preset uraian untuk ${item.fileName}`}
+          whileTap={tactileTap}
           onMouseDown={(e) => {
             // Keep textarea expanded when opening preset while actively editing
             if (focused) e.preventDefault();
@@ -254,7 +262,7 @@ function CompactUraianCell({
         >
           <Sparkles size={12} aria-hidden="true" />
           <span>Preset</span>
-        </button>
+        </motion.button>
       </div>
 
       <PortalPopover
@@ -316,7 +324,66 @@ export function VisitSpreadsheet({
   onPresetNotice,
 }: VisitSpreadsheetProps) {
   const prevReadyMapRef = useRef<Record<string, boolean>>({});
+  const seenRowIdsRef = useRef<Set<string> | null>(null);
+  const flashTimerRef = useRef<number | null>(null);
   const [pulsingIds, setPulsingIds] = useState<Record<string, boolean>>({});
+  const [freshRowIds, setFreshRowIds] = useState<Record<string, boolean>>({});
+  const [flashingCell, setFlashingCell] = useState<{
+    id: string;
+    col: 'date' | 'location' | 'uraian';
+  } | null>(null);
+
+  const enableRichRowMotion = rows.length <= SMART_MOTION_ROW_THRESHOLD;
+
+  const triggerCellFlash = (id: string, col: 'date' | 'location' | 'uraian') => {
+    if (flashTimerRef.current !== null) {
+      window.clearTimeout(flashTimerRef.current);
+    }
+    setFlashingCell({ id, col });
+    flashTimerRef.current = window.setTimeout(() => {
+      setFlashingCell(null);
+      flashTimerRef.current = null;
+    }, 680);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (flashTimerRef.current !== null) {
+        window.clearTimeout(flashTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Detect newly added or Undo-restored rows for soft entrance highlight
+  useEffect(() => {
+    if (seenRowIdsRef.current === null) {
+      seenRowIdsRef.current = new Set(rows.map((r) => r.id));
+      return;
+    }
+    const prevSeen = seenRowIdsRef.current;
+    const added = rows.filter((r) => !prevSeen.has(r.id)).map((r) => r.id);
+    seenRowIdsRef.current = new Set(rows.map((r) => r.id));
+
+    if (added.length > 0 && added.length <= SMART_MOTION_ROW_THRESHOLD) {
+      setFreshRowIds((prev) => {
+        const next = { ...prev };
+        added.forEach((id) => {
+          next[id] = true;
+        });
+        return next;
+      });
+      const timer = window.setTimeout(() => {
+        setFreshRowIds((prev) => {
+          const next = { ...prev };
+          added.forEach((id) => {
+            delete next[id];
+          });
+          return next;
+        });
+      }, 950);
+      return () => window.clearTimeout(timer);
+    }
+  }, [rows]);
 
   // Detect incomplete -> ready transitions for Row Completion Pulse
   useEffect(() => {
@@ -400,6 +467,7 @@ export function VisitSpreadsheet({
           dateStr: above.dateStr,
           dayStr: above.dayStr || getIndonesianDayName(above.dateStr),
         });
+        triggerCellFlash(current.id, 'date');
         onPresetNotice('Tanggal disalin dari baris atas.', 'success');
       } else if (col === 'location') {
         const hasLoc = Boolean(above.locationInput?.trim() || above.tujuanPerjadin?.trim());
@@ -412,6 +480,7 @@ export function VisitSpreadsheet({
           patch.tujuanPerjadin = above.tujuanPerjadin;
         }
         onUpdateItem(current.id, patch, true);
+        triggerCellFlash(current.id, 'location');
         onPresetNotice('Lokasi disalin dari baris atas.', 'success');
       } else if (col === 'uraian') {
         if (!above.uraianKegiatan?.trim()) {
@@ -419,6 +488,7 @@ export function VisitSpreadsheet({
           return;
         }
         onUpdateItem(current.id, { uraianKegiatan: above.uraianKegiatan });
+        triggerCellFlash(current.id, 'uraian');
         onPresetNotice('Uraian disalin dari baris atas.', 'success');
       }
     }
@@ -503,236 +573,277 @@ export function VisitSpreadsheet({
           </thead>
 
           <tbody>
-            {rows.map((x, rowIndex) => {
-              const resolvedLabel =
-                x.resolvedTarget && x.resolvedTarget.level !== 'none'
-                  ? x.resolvedTarget.displayLabel
-                  : undefined;
-              const missingReason = getMissingReason(x);
-              const isReady = !missingReason;
-              const isSelected = selected.includes(x.id);
-              const isActive = activeId === x.id;
-              const isPulsing = Boolean(pulsingIds[x.id]);
+            <AnimatePresence initial={false}>
+              {rows.map((x, rowIndex) => {
+                const resolvedLabel =
+                  x.resolvedTarget && x.resolvedTarget.level !== 'none'
+                    ? x.resolvedTarget.displayLabel
+                    : undefined;
+                const missingReason = getMissingReason(x);
+                const isReady = !missingReason;
+                const isSelected = selected.includes(x.id);
+                const isActive = activeId === x.id;
+                const isPulsing = Boolean(pulsingIds[x.id]);
+                const isFresh = Boolean(freshRowIds[x.id]);
 
-              const dateMissing = !x.dateStr?.trim();
-              const locMissing =
-                (x.stampEnabled !== false && (!x.regionInfo || !x.coordStr)) ||
-                !destination(x).trim();
-              const uraianMissing = !x.uraianKegiatan?.trim();
-              const missingId = `row-missing-${x.id}`;
+                const dateMissing = !x.dateStr?.trim();
+                const locMissing =
+                  (x.stampEnabled !== false && (!x.regionInfo || !x.coordStr)) ||
+                  !destination(x).trim();
+                const uraianMissing = !x.uraianKegiatan?.trim();
+                const missingId = `row-missing-${x.id}`;
 
-              return (
-                <tr
-                  key={x.id}
-                  data-row-id={x.id}
-                  className={`visit-row ${isActive ? 'is-active' : ''} ${isSelected ? 'is-checked' : ''} ${isPulsing ? 'is-just-ready' : ''}`}
-                >
-                  {/* 1. Checkbox */}
-                  <td className="col-check">
-                    <input
-                      type="checkbox"
-                      aria-label={`Pilih ${x.fileName}`}
-                      checked={isSelected}
-                      onChange={(e) =>
-                        onToggleSelect(
-                          x.id,
-                          e.target.checked,
-                          Boolean((e.nativeEvent as MouseEvent).shiftKey)
-                        )
-                      }
-                    />
-                  </td>
+                const isDateFlashing = flashingCell?.id === x.id && flashingCell.col === 'date';
+                const isLocFlashing = flashingCell?.id === x.id && flashingCell.col === 'location';
+                const isUraianFlashing = flashingCell?.id === x.id && flashingCell.col === 'uraian';
 
-                  {/* 2. Dokumentasi (Thumbnail previews photo; corner pencil replaces photo) */}
-                  <td className="col-doc">
-                    <div className="doc-cell">
-                      <div className="thumb-wrap">
-                        <button
-                          type="button"
-                          data-table-input={`photo-${rowIndex}`}
-                          className={`thumb-trigger ${x.photoMissing ? 'is-missing' : ''}`}
-                          aria-label={
-                            x.photoMissing
-                              ? `Tambah foto ${x.fileName}`
-                              : `Pratinjau foto ${x.fileName}`
-                          }
-                          title={
-                            x.photoMissing
-                              ? 'Klik untuk menambah foto'
-                              : 'Klik untuk pratinjau foto'
-                          }
-                          disabled={busy && x.photoMissing}
-                          onClick={(e) => {
-                            if (x.photoMissing || !x.thumbUrl) {
-                              onFocusRow(x.id);
-                              onChooseReplacement(x.id);
-                            } else {
-                              onOpenDrawer(x.id, 'Foto', e.currentTarget);
-                            }
-                          }}
-                        >
-                          {x.thumbUrl ? (
-                            <>
-                              <img src={x.thumbUrl} alt="" />
-                              <span className="thumb-hover-badge" aria-hidden="true">
-                                <Eye size={14} />
-                              </span>
-                            </>
-                          ) : (
-                            <span className="thumb-empty">
-                              <ImagePlus size={16} aria-hidden="true" />
-                              <span>Tambah foto</span>
-                            </span>
-                          )}
-                        </button>
+                return (
+                  <motion.tr
+                    key={x.id}
+                    layout={enableRichRowMotion ? 'position' : false}
+                    initial={{ opacity: 0, y: enableRichRowMotion ? 10 : 0 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{
+                      opacity: 0,
+                      x: -28,
+                      transition: { duration: 0.18, ease: 'easeIn' },
+                    }}
+                    transition={{
+                      layout: rowSpring,
+                      opacity: { duration: 0.18 },
+                      y: rowSpring,
+                    }}
+                    data-row-id={x.id}
+                    className={`visit-row ${isActive ? 'is-active' : ''} ${isSelected ? 'is-checked' : ''} ${isPulsing ? 'is-just-ready' : ''} ${isFresh ? 'is-just-added' : ''}`}
+                  >
+                    {/* 1. Checkbox */}
+                    <td className="col-check">
+                      <input
+                        type="checkbox"
+                        aria-label={`Pilih ${x.fileName}`}
+                        checked={isSelected}
+                        onChange={(e) =>
+                          onToggleSelect(
+                            x.id,
+                            e.target.checked,
+                            Boolean((e.nativeEvent as MouseEvent).shiftKey)
+                          )
+                        }
+                      />
+                    </td>
 
-                        {!x.photoMissing && x.thumbUrl && (
-                          <button
+                    {/* 2. Dokumentasi (Thumbnail previews photo; corner pencil replaces photo) */}
+                    <td className="col-doc">
+                      <div className="doc-cell">
+                        <div className="thumb-wrap">
+                          <motion.button
                             type="button"
-                            className="thumb-edit-btn"
-                            aria-label={`Ganti foto ${x.fileName}`}
-                            title="Ganti foto"
-                            disabled={busy}
-                            onClick={() => {
-                              onFocusRow(x.id);
-                              onChooseReplacement(x.id);
+                            data-table-input={`photo-${rowIndex}`}
+                            className={`thumb-trigger ${x.photoMissing ? 'is-missing' : ''}`}
+                            aria-label={
+                              x.photoMissing
+                                ? `Tambah foto ${x.fileName}`
+                                : `Pratinjau foto ${x.fileName}`
+                            }
+                            title={
+                              x.photoMissing
+                                ? 'Klik untuk menambah foto'
+                                : 'Klik untuk pratinjau foto'
+                            }
+                            disabled={busy && x.photoMissing}
+                            whileTap={tactileTap}
+                            onClick={(e) => {
+                              if (x.photoMissing || !x.thumbUrl) {
+                                onFocusRow(x.id);
+                                onChooseReplacement(x.id);
+                              } else {
+                                onOpenDrawer(x.id, 'Foto', e.currentTarget);
+                              }
                             }}
                           >
-                            <Pencil size={11} aria-hidden="true" />
-                          </button>
-                        )}
-                      </div>
+                            {x.thumbUrl ? (
+                              <>
+                                <img src={x.thumbUrl} alt="" />
+                                <span className="thumb-hover-badge" aria-hidden="true">
+                                  <Eye size={14} />
+                                </span>
+                              </>
+                            ) : (
+                              <span className="thumb-empty">
+                                <ImagePlus size={16} aria-hidden="true" />
+                                <span>Tambah foto</span>
+                              </span>
+                            )}
+                          </motion.button>
 
-                      <div className="doc-meta">
-                        <span className="doc-filename" title={x.fileName}>
-                          {x.fileName}
-                        </span>
-                        <div className="doc-badges">
-                          {x.stampEnabled === false && (
-                            <span className="meta-chip">Foto asli</span>
-                          )}
-                          {x.photoMissing && (
-                            <span className="meta-chip is-warn">Draf tanpa foto</span>
+                          {!x.photoMissing && x.thumbUrl && (
+                            <motion.button
+                              type="button"
+                              className="thumb-edit-btn"
+                              aria-label={`Ganti foto ${x.fileName}`}
+                              title="Ganti foto"
+                              disabled={busy}
+                              whileTap={tactileTap}
+                              onClick={() => {
+                                onFocusRow(x.id);
+                                onChooseReplacement(x.id);
+                              }}
+                            >
+                              <Pencil size={11} aria-hidden="true" />
+                            </motion.button>
                           )}
                         </div>
+
+                        <div className="doc-meta">
+                          <span className="doc-filename" title={x.fileName}>
+                            {x.fileName}
+                          </span>
+                          <div className="doc-badges">
+                            {x.stampEnabled === false && (
+                              <span className="meta-chip">Foto asli</span>
+                            )}
+                            {x.photoMissing && (
+                              <span className="meta-chip is-warn">Draf tanpa foto</span>
+                            )}
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  </td>
+                    </td>
 
-                  {/* 3. Tanggal / Hari */}
-                  <td className="col-date">
-                    <div className="mobile-field-label" aria-hidden="true">Tanggal &amp; Hari</div>
-                    <div className="date-cell-stack">
-                      {(() => {
-                        const dayBadge = getShortDayBadge(x.dayStr, x.dateStr);
-                        return (
-                          <DateTimeField
-                            hideLabel
-                            kind="date"
-                            label={`Tanggal kunjungan ${x.fileName}`}
-                            value={x.dateStr}
-                            prefixBadge={dayBadge?.short}
-                            prefixTitle={dayBadge?.full}
-                            dataTableInput={`date-${rowIndex}`}
-                            invalid={showValidation && dateMissing}
-                            describedBy={showValidation && dateMissing ? missingId : undefined}
-                            onFocus={() => onFocusRow(x.id)}
-                            onChange={(v) =>
-                              onUpdateItem(x.id, { dateStr: v, dayStr: getIndonesianDayName(v) })
-                            }
-                            onInputKeyDown={(e) => handleCellKeyDown(e, rowIndex, 'date')}
-                          />
-                        );
-                      })()}
-                    </div>
-                  </td>
+                    {/* 3. Tanggal / Hari */}
+                    <td className={`col-date ${isDateFlashing ? 'is-cell-flash' : ''}`}>
+                      <div className="mobile-field-label" aria-hidden="true">Tanggal &amp; Hari</div>
+                      <div className="date-cell-stack">
+                        {(() => {
+                          const dayBadge = getShortDayBadge(x.dayStr, x.dateStr);
+                          return (
+                            <DateTimeField
+                              hideLabel
+                              kind="date"
+                              label={`Tanggal kunjungan ${x.fileName}`}
+                              value={x.dateStr}
+                              prefixBadge={dayBadge?.short}
+                              prefixTitle={dayBadge?.full}
+                              dataTableInput={`date-${rowIndex}`}
+                              invalid={showValidation && dateMissing}
+                              describedBy={showValidation && dateMissing ? missingId : undefined}
+                              onFocus={() => onFocusRow(x.id)}
+                              onChange={(v) =>
+                                onUpdateItem(x.id, { dateStr: v, dayStr: getIndonesianDayName(v) })
+                              }
+                              onInputKeyDown={(e) => handleCellKeyDown(e, rowIndex, 'date')}
+                            />
+                          );
+                        })()}
+                      </div>
+                    </td>
 
-                  {/* 4. Lokasi */}
-                  <td className="col-location">
-                    <div className="mobile-field-label" aria-hidden="true">Lokasi</div>
-                    <LocationField
-                      hideLabel
-                      label={`Lokasi kunjungan ${x.fileName}`}
-                      value={x.locationInput}
-                      resolvedLabel={resolvedLabel}
-                      options={locationOptions}
-                      placeholder={
-                        x.stampEnabled === false
-                          ? destination(x) || 'Cari lokasi atau tujuan…'
-                          : 'Cari desa, kec, atau SLS…'
-                      }
-                      dataTableInput={`location-${rowIndex}`}
-                      invalid={showValidation && locMissing}
-                      describedBy={showValidation && locMissing ? missingId : undefined}
-                      onFocus={() => onFocusRow(x.id)}
-                      onChange={(v) => onUpdateItem(x.id, { locationInput: v }, true)}
-                      onInputKeyDown={(e) => handleCellKeyDown(e, rowIndex, 'location')}
-                    />
-                    {x.locationInput.trim() && !resolvedLabel && x.stampEnabled !== false && (
-                      <span className="cell-inline-warn">Pilih wilayah dari daftar</span>
-                    )}
-                  </td>
-
-                  {/* 5. Uraian Kegiatan (Compact Auto-Expand + In-cell Preset) */}
-                  <td className="col-uraian">
-                    <div className="mobile-field-label" aria-hidden="true">Uraian kegiatan</div>
-                    <CompactUraianCell
-                      item={x}
-                      rowIndex={rowIndex}
-                      invalid={showValidation && uraianMissing}
-                      describedBy={showValidation && uraianMissing ? missingId : undefined}
-                      onFocusRow={() => onFocusRow(x.id)}
-                      onUpdateUraian={(text, notice) => {
-                        onUpdateItem(x.id, { uraianKegiatan: text });
-                        if (notice) onPresetNotice(notice);
-                      }}
-                      onVerticalKey={(e) => handleCellKeyDown(e, rowIndex, 'uraian')}
-                    />
-                  </td>
-
-                  {/* 6. Status & Pratinjau */}
-                  <td className="col-status">
-                    <div className="status-actions-row">
-                      {isReady ? (
-                        <span className={`status-pill is-ready ${isPulsing ? 'pulse-check' : ''}`}>
-                          <CheckCircle2 size={13} aria-hidden="true" />
-                          <span>Siap</span>
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          className="status-pill is-pending"
-                          title={missingReason}
-                          aria-label={`Lengkapi: ${missingReason}`}
-                          onClick={(e) => {
-                            onOpenDrawer(x.id, 'Detail Lanjutan', e.currentTarget);
-                          }}
-                        >
-                          <AlertCircle size={13} aria-hidden="true" />
-                          <span>Lengkapi</span>
-                        </button>
+                    {/* 4. Lokasi */}
+                    <td className={`col-location ${isLocFlashing ? 'is-cell-flash' : ''}`}>
+                      <div className="mobile-field-label" aria-hidden="true">Lokasi</div>
+                      <LocationField
+                        hideLabel
+                        label={`Lokasi kunjungan ${x.fileName}`}
+                        value={x.locationInput}
+                        resolvedLabel={resolvedLabel}
+                        options={locationOptions}
+                        placeholder={
+                          x.stampEnabled === false
+                            ? destination(x) || 'Cari lokasi atau tujuan…'
+                            : 'Cari desa, kec, atau SLS…'
+                        }
+                        dataTableInput={`location-${rowIndex}`}
+                        invalid={showValidation && locMissing}
+                        describedBy={showValidation && locMissing ? missingId : undefined}
+                        onFocus={() => onFocusRow(x.id)}
+                        onChange={(v) => onUpdateItem(x.id, { locationInput: v }, true)}
+                        onInputKeyDown={(e) => handleCellKeyDown(e, rowIndex, 'location')}
+                      />
+                      {x.locationInput.trim() && !resolvedLabel && x.stampEnabled !== false && (
+                        <span className="cell-inline-warn">Pilih wilayah dari daftar</span>
                       )}
+                    </td>
 
-                      <button
-                        type="button"
-                        className="btn-row-preview"
-                        aria-label={`Buka pratinjau dan detail ${x.fileName}`}
-                        onClick={(e) => onOpenDrawer(x.id, 'Foto', e.currentTarget)}
-                      >
-                        <Eye size={14} aria-hidden="true" />
-                        <span>Pratinjau</span>
-                      </button>
-                    </div>
+                    {/* 5. Uraian Kegiatan (Compact Auto-Expand + In-cell Preset) */}
+                    <td className={`col-uraian ${isUraianFlashing ? 'is-cell-flash' : ''}`}>
+                      <div className="mobile-field-label" aria-hidden="true">Uraian kegiatan</div>
+                      <CompactUraianCell
+                        item={x}
+                        rowIndex={rowIndex}
+                        invalid={showValidation && uraianMissing}
+                        describedBy={showValidation && uraianMissing ? missingId : undefined}
+                        onFocusRow={() => onFocusRow(x.id)}
+                        onUpdateUraian={(text, notice) => {
+                          onUpdateItem(x.id, { uraianKegiatan: text });
+                          if (notice) {
+                            triggerCellFlash(x.id, 'uraian');
+                            onPresetNotice(notice);
+                          }
+                        }}
+                        onVerticalKey={(e) => handleCellKeyDown(e, rowIndex, 'uraian')}
+                      />
+                    </td>
 
-                    {!isReady && (
-                      <span className="status-reason-hint" id={missingId}>
-                        {missingReason}
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
+                    {/* 6. Status & Pratinjau */}
+                    <td className="col-status">
+                      <div className="status-actions-row">
+                        <AnimatePresence mode="wait" initial={false}>
+                          {isReady ? (
+                            <motion.span
+                              key="status-ready"
+                              className={`status-pill is-ready ${isPulsing ? 'pulse-check' : ''}`}
+                              initial={{ scale: 0.84, opacity: 0 }}
+                              animate={{ scale: 1, opacity: 1 }}
+                              exit={{ scale: 0.88, opacity: 0 }}
+                              transition={snappySpring}
+                            >
+                              <CheckCircle2 size={13} aria-hidden="true" />
+                              <span>Siap</span>
+                            </motion.span>
+                          ) : (
+                            <motion.button
+                              key="status-pending"
+                              type="button"
+                              className="status-pill is-pending"
+                              title={missingReason}
+                              aria-label={`Lengkapi: ${missingReason}`}
+                              initial={{ scale: 0.88, opacity: 0 }}
+                              animate={{ scale: 1, opacity: 1 }}
+                              exit={{ scale: 0.88, opacity: 0 }}
+                              transition={snappySpring}
+                              whileTap={tactileTap}
+                              onClick={(e) => {
+                                onOpenDrawer(x.id, 'Detail Lanjutan', e.currentTarget);
+                              }}
+                            >
+                              <AlertCircle size={13} aria-hidden="true" />
+                              <span>Lengkapi</span>
+                            </motion.button>
+                          )}
+                        </AnimatePresence>
+
+                        <motion.button
+                          type="button"
+                          className="btn-row-preview"
+                          aria-label={`Buka pratinjau dan detail ${x.fileName}`}
+                          whileTap={tactileTap}
+                          onClick={(e) => onOpenDrawer(x.id, 'Foto', e.currentTarget)}
+                        >
+                          <Eye size={14} aria-hidden="true" />
+                          <span>Pratinjau</span>
+                        </motion.button>
+                      </div>
+
+                      {!isReady && (
+                        <span className="status-reason-hint" id={missingId}>
+                          {missingReason}
+                        </span>
+                      )}
+                    </td>
+                  </motion.tr>
+                );
+              })}
+            </AnimatePresence>
           </tbody>
         </table>
       </div>

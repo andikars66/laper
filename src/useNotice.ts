@@ -141,6 +141,7 @@ export function useNotice() {
 
   return {
     notice,
+    paused,
     message: notice?.text || '',
     tone: notice?.tone || 'success',
     setMessage,

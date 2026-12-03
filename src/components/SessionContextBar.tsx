@@ -1,6 +1,8 @@
 import React from 'react';
+import { motion } from 'framer-motion';
 import { Briefcase, FileBadge2, Calendar } from 'lucide-react';
 import type { PerjadinProfile } from '../perjadinTypes';
+import { morphSpring } from '../motionPresets';
 
 interface SessionContextBarProps {
   profile: PerjadinProfile;
@@ -8,11 +10,13 @@ interface SessionContextBarProps {
   activityInputRef?: React.RefObject<HTMLInputElement | null>;
   highlightActivity?: boolean;
   compact?: boolean;
+  anticipating?: boolean;
 }
 
 /**
  * 1-row proportional Inline Session Bar separating volatile Task / ST Context
  * (Nama Kegiatan, Nomor ST, Tanggal ST) from persistent Employee Profile.
+ * Shares layoutId="session-context-bar" across State 0 <-> State >= 1 for smooth width morphing.
  */
 export function SessionContextBar({
   profile,
@@ -20,15 +24,28 @@ export function SessionContextBar({
   activityInputRef,
   highlightActivity = false,
   compact = false,
+  anticipating = false,
 }: SessionContextBarProps) {
   const missingActivity = !profile.namaKegiatan?.trim();
 
   return (
-    <section
-      className={`session-bar ${compact ? 'is-compact' : ''} ${highlightActivity && missingActivity ? 'is-highlighted' : ''}`}
+    <motion.section
+      layoutId="session-context-bar"
+      layout
+      animate={
+        anticipating
+          ? { scaleX: 0.94, scaleY: 0.985 }
+          : { scaleX: 1, scaleY: 1 }
+      }
+      transition={{
+        layout: morphSpring,
+        scaleX: { type: 'spring', stiffness: 420, damping: 24 },
+        scaleY: { type: 'spring', stiffness: 420, damping: 24 },
+      }}
+      className={`session-bar ${compact ? 'is-compact' : ''} ${anticipating ? 'is-anticipating' : ''} ${highlightActivity && missingActivity ? 'is-highlighted' : ''}`}
       aria-label="Konteks kegiatan dan surat tugas"
     >
-      <div className="session-field session-field-activity">
+      <motion.div layout="position" className="session-field session-field-activity">
         <label htmlFor="session-kegiatan" className="session-label">
           <Briefcase size={14} aria-hidden="true" />
           <span>Nama kegiatan <strong className="req-mark">*</strong></span>
@@ -48,9 +65,9 @@ export function SessionContextBar({
             Isi nama kegiatan sebelum mengunduh laporan.
           </span>
         )}
-      </div>
+      </motion.div>
 
-      <div className="session-field session-field-st">
+      <motion.div layout="position" className="session-field session-field-st">
         <label htmlFor="session-nomor-st" className="session-label">
           <FileBadge2 size={14} aria-hidden="true" />
           <span>Nomor ST <em className="opt-tag">(opsional)</em></span>
@@ -62,9 +79,9 @@ export function SessionContextBar({
           placeholder="Kosongkan bila tanpa nomor"
           onChange={(e) => onChangeProfile({ ...profile, nomorST: e.target.value })}
         />
-      </div>
+      </motion.div>
 
-      <div className="session-field session-field-st-date">
+      <motion.div layout="position" className="session-field session-field-st-date">
         <label htmlFor="session-tanggal-st" className="session-label">
           <Calendar size={14} aria-hidden="true" />
           <span>Tanggal ST <em className="opt-tag">(opsional)</em></span>
@@ -76,7 +93,7 @@ export function SessionContextBar({
           placeholder="Mis. 2 Des 2026"
           onChange={(e) => onChangeProfile({ ...profile, tanggalST: e.target.value })}
         />
-      </div>
-    </section>
+      </motion.div>
+    </motion.section>
   );
 }

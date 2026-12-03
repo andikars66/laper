@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef } from 'react';
+import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import {
   X,
   Trash2,
@@ -20,6 +21,7 @@ import { getIndonesianDayName } from '../spatial';
 import { DateTimeField, DayField, LocationField, type LocationOption } from './ReportFields';
 import { PerjadinA4Preview } from './PerjadinA4Preview';
 import type { DrawerTab } from './VisitSpreadsheet';
+import { drawerSpring, snappySpring, smoothTween, tactileTap } from '../motionPresets';
 
 const DRAWER_TABS: Array<{ id: DrawerTab; label: string; icon: React.ReactNode }> = [
   { id: 'Foto', label: 'Foto', icon: <ImageIcon size={15} aria-hidden="true" /> },
@@ -149,11 +151,15 @@ export function VisitDrawer({
     };
   }, [open, onClose, activeIndex, totalCount, onPrev, onNext, onChangeTab]);
 
-  if (!open || !item) return null;
+  const prevIndexRef = useRef(activeIndex);
+  const slideDir = activeIndex === prevIndexRef.current ? 0 : activeIndex > prevIndexRef.current ? 1 : -1;
+  useEffect(() => {
+    prevIndexRef.current = activeIndex;
+  }, [activeIndex]);
 
   const isReady = !missingReason;
   const resolvedLabel =
-    item.resolvedTarget && item.resolvedTarget.level !== 'none'
+    item && item.resolvedTarget && item.resolvedTarget.level !== 'none'
       ? item.resolvedTarget.displayLabel
       : undefined;
 
@@ -181,99 +187,134 @@ export function VisitDrawer({
   };
 
   return (
-    <div className="drawer-layer" role="presentation">
-      <div className="drawer-backdrop" onClick={onClose} aria-hidden="true" />
+    <AnimatePresence>
+      {open && item && (
+        <div className="drawer-layer" role="presentation">
+          <motion.div
+            className="drawer-backdrop"
+            onClick={onClose}
+            aria-hidden="true"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={smoothTween}
+          />
 
-      <aside
-        ref={drawerRef}
-        className="slide-drawer"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={`drawer-title-${uid}`}
-      >
-        {/* Header */}
-        <header className="drawer-header">
-          <div className="drawer-header-main">
-            <h2 id={`drawer-title-${uid}`} className="drawer-title">
-              {item.fileName}
-            </h2>
-            <div className="drawer-subtitle-row">
-              <span className="drawer-date-meta">
-                {item.dateStr
-                  ? [item.dayStr || getIndonesianDayName(item.dateStr), item.dateStr]
-                      .filter(Boolean)
-                      .join(', ')
-                  : 'Tanggal belum diisi'}
-              </span>
-              <span className={`status-pill is-compact ${isReady ? 'is-ready' : 'is-pending'}`}>
-                {isReady ? (
-                  <>
-                    <CheckCircle2 size={12} aria-hidden="true" />
-                    <span>Siap</span>
-                  </>
-                ) : (
-                  <>
-                    <AlertCircle size={12} aria-hidden="true" />
-                    <span>{missingReason}</span>
-                  </>
-                )}
-              </span>
-            </div>
-          </div>
+          <motion.aside
+            ref={drawerRef}
+            className="slide-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`drawer-title-${uid}`}
+            initial={{ x: '100%' }}
+            animate={{ x: 0 }}
+            exit={{ x: '100%', transition: { duration: 0.2, ease: [0.4, 0, 1, 1] } }}
+            transition={drawerSpring}
+          >
+            {/* Header */}
+            <header className="drawer-header">
+              <div className="drawer-header-main">
+                <h2 id={`drawer-title-${uid}`} className="drawer-title">
+                  {item.fileName}
+                </h2>
+                <div className="drawer-subtitle-row">
+                  <span className="drawer-date-meta">
+                    {item.dateStr
+                      ? [item.dayStr || getIndonesianDayName(item.dateStr), item.dateStr]
+                          .filter(Boolean)
+                          .join(', ')
+                      : 'Tanggal belum diisi'}
+                  </span>
+                  <span className={`status-pill is-compact ${isReady ? 'is-ready' : 'is-pending'}`}>
+                    {isReady ? (
+                      <>
+                        <CheckCircle2 size={12} aria-hidden="true" />
+                        <span>Siap</span>
+                      </>
+                    ) : (
+                      <>
+                        <AlertCircle size={12} aria-hidden="true" />
+                        <span>{missingReason}</span>
+                      </>
+                    )}
+                  </span>
+                </div>
+              </div>
 
-          <div className="drawer-header-actions">
-            <button
-              type="button"
-              className="btn-danger-ghost btn-sm"
-              disabled={busy}
-              onClick={() => onRemove(item.id)}
-              aria-label={`Hapus kunjungan ${item.fileName}`}
-            >
-              <Trash2 size={15} aria-hidden="true" />
-              <span>Hapus</span>
-            </button>
-            <button
-              ref={closeBtnRef}
-              type="button"
-              className="btn-icon-close"
-              onClick={onClose}
-              aria-label="Tutup panel pratinjau"
-            >
-              <X size={18} aria-hidden="true" />
-            </button>
-          </div>
-        </header>
+              <div className="drawer-header-actions">
+                <motion.button
+                  type="button"
+                  className="btn-danger-ghost btn-sm"
+                  disabled={busy}
+                  whileTap={tactileTap}
+                  onClick={() => onRemove(item.id)}
+                  aria-label={`Hapus kunjungan ${item.fileName}`}
+                >
+                  <Trash2 size={15} aria-hidden="true" />
+                  <span>Hapus</span>
+                </motion.button>
+                <button
+                  ref={closeBtnRef}
+                  type="button"
+                  className="btn-icon-close"
+                  onClick={onClose}
+                  aria-label="Tutup panel pratinjau"
+                >
+                  <X size={18} aria-hidden="true" />
+                </button>
+              </div>
+            </header>
 
-        {/* WAI-ARIA Segmented Tabs */}
-        <div className="drawer-tablist" role="tablist" aria-label="Tampilan kunjungan">
-          {DRAWER_TABS.map((t, idx) => {
-            const selected = tab === t.id;
-            return (
-              <button
-                key={t.id}
-                ref={(el) => {
-                  tabRefs.current[idx] = el;
-                }}
-                id={`tab-${uid}-${idx}`}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                aria-controls={`tabpanel-${uid}-${idx}`}
-                tabIndex={selected ? 0 : -1}
-                className={`drawer-tab ${selected ? 'is-active' : ''}`}
-                onClick={() => onChangeTab(t.id)}
-                onKeyDown={(e) => handleTabKeyDown(e, idx)}
-              >
-                {t.icon}
-                <span>{t.label}</span>
-              </button>
-            );
-          })}
-        </div>
+            {/* WAI-ARIA Segmented Tabs with Shared Sliding Pill */}
+            <LayoutGroup id={`drawer-tabs-${uid}`}>
+              <div className="drawer-tablist" role="tablist" aria-label="Tampilan kunjungan">
+                {DRAWER_TABS.map((t, idx) => {
+                  const selected = tab === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      ref={(el) => {
+                        tabRefs.current[idx] = el;
+                      }}
+                      id={`tab-${uid}-${idx}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      aria-controls={`tabpanel-${uid}-${idx}`}
+                      tabIndex={selected ? 0 : -1}
+                      className={`drawer-tab ${selected ? 'is-active' : ''}`}
+                      onClick={() => onChangeTab(t.id)}
+                      onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                    >
+                      {selected && (
+                        <motion.span
+                          layoutId="drawer-active-tab-pill"
+                          className="drawer-tab-pill"
+                          transition={snappySpring}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="drawer-tab-content">
+                        {t.icon}
+                        <span>{t.label}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </LayoutGroup>
 
-        {/* Body */}
-        <div className="drawer-body">
-          {tab === 'Foto' && (
+            {/* Body with Directional Slide on Prev/Next Visit */}
+            <div className="drawer-body">
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={`${item.id}-${tab}`}
+                  initial={{ opacity: 0, x: slideDir * 24 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: slideDir * -18 }}
+                  transition={{ duration: 0.17, ease: [0.16, 1, 0.3, 1] }}
+                >
+                  {tab === 'Foto' && (
             <div
               id={`tabpanel-${uid}-0`}
               role="tabpanel"
@@ -569,35 +610,41 @@ export function VisitDrawer({
               </div>
             </div>
           )}
+                </motion.div>
+              </AnimatePresence>
+            </div>
+
+            {/* Footer */}
+            <footer className="drawer-footer">
+              <motion.button
+                type="button"
+                className="btn-secondary"
+                disabled={activeIndex <= 0}
+                whileTap={tactileTap}
+                onClick={onPrev}
+              >
+                <ChevronLeft size={16} aria-hidden="true" />
+                <span>Sebelumnya</span>
+              </motion.button>
+
+              <span className="drawer-counter">
+                {activeIndex + 1} / {totalCount}
+              </span>
+
+              <motion.button
+                type="button"
+                className="btn-secondary"
+                disabled={activeIndex >= totalCount - 1}
+                whileTap={tactileTap}
+                onClick={onNext}
+              >
+                <span>Berikutnya</span>
+                <ChevronRight size={16} aria-hidden="true" />
+              </motion.button>
+            </footer>
+          </motion.aside>
         </div>
-
-        {/* Footer */}
-        <footer className="drawer-footer">
-          <button
-            type="button"
-            className="btn-secondary"
-            disabled={activeIndex <= 0}
-            onClick={onPrev}
-          >
-            <ChevronLeft size={16} aria-hidden="true" />
-            <span>Sebelumnya</span>
-          </button>
-
-          <span className="drawer-counter">
-            {activeIndex + 1} / {totalCount}
-          </span>
-
-          <button
-            type="button"
-            className="btn-secondary"
-            disabled={activeIndex >= totalCount - 1}
-            onClick={onNext}
-          >
-            <span>Berikutnya</span>
-            <ChevronRight size={16} aria-hidden="true" />
-          </button>
-        </footer>
-      </aside>
-    </div>
+      )}
+    </AnimatePresence>
   );
 }

@@ -1,5 +1,7 @@
 import React, { useEffect, useId, useRef } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Keyboard, X } from 'lucide-react';
+import { modalSpring, smoothTween } from '../motionPresets';
 
 interface ShortcutHelpModalProps {
   open: boolean;
@@ -91,67 +93,77 @@ export function ShortcutHelpModal({ open, onClose }: ShortcutHelpModalProps) {
     };
   }, [open, onClose]);
 
-  if (!open) return null;
-
   return (
-    <div
-      className="shortcut-modal-backdrop"
-      role="presentation"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        className="shortcut-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={`shortcut-title-${uid}`}
-      >
-        <header className="shortcut-modal-header">
-          <div className="shortcut-modal-title-wrap">
-            <Keyboard size={18} aria-hidden="true" />
-            <div>
-              <h2 id={`shortcut-title-${uid}`}>Daftar Shortcut Keyboard</h2>
-              <p>Aksi cepat untuk input massal, pratinjau, dan ekspor laporan.</p>
-            </div>
-          </div>
-          <button
-            ref={closeRef}
-            type="button"
-            className="btn-icon-close"
-            aria-label="Tutup daftar shortcut"
-            onClick={onClose}
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          className="shortcut-modal-backdrop"
+          role="presentation"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={smoothTween}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
+        >
+          <motion.div
+            className="shortcut-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`shortcut-title-${uid}`}
+            initial={{ opacity: 0, scale: 0.94, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 8, transition: { duration: 0.14 } }}
+            transition={modalSpring}
           >
-            <X size={18} aria-hidden="true" />
-          </button>
-        </header>
+            <header className="shortcut-modal-header">
+              <div className="shortcut-modal-title-wrap">
+                <Keyboard size={18} aria-hidden="true" />
+                <div>
+                  <h2 id={`shortcut-title-${uid}`}>Daftar Shortcut Keyboard</h2>
+                  <p>Aksi cepat untuk input massal, pratinjau, dan ekspor laporan.</p>
+                </div>
+              </div>
+              <button
+                ref={closeRef}
+                type="button"
+                className="btn-icon-close"
+                aria-label="Tutup daftar shortcut"
+                onClick={onClose}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </header>
 
-        <div className="shortcut-modal-grid">
-          {groups.map((group) => (
-            <section key={group.title} className="shortcut-group">
-              <h3>{group.title}</h3>
-              <ul className="shortcut-list">
-                {group.items.map((item) => (
-                  <li key={item.label} className="shortcut-row">
-                    <div className="shortcut-copy">
-                      <span className="shortcut-label">{item.label}</span>
-                      {item.note && <span className="shortcut-note">{item.note}</span>}
-                    </div>
-                    <span className="shortcut-keys" aria-label={item.keys.join(' + ')}>
-                      {item.keys.map((k, i) => (
-                        <React.Fragment key={`${item.label}-${k}`}>
-                          {i > 0 && <span className="shortcut-plus" aria-hidden="true">+</span>}
-                          <kbd>{k}</kbd>
-                        </React.Fragment>
-                      ))}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
-      </div>
-    </div>
+            <div className="shortcut-modal-grid">
+              {groups.map((group) => (
+                <section key={group.title} className="shortcut-group">
+                  <h3>{group.title}</h3>
+                  <ul className="shortcut-list">
+                    {group.items.map((item) => (
+                      <li key={item.label} className="shortcut-row">
+                        <div className="shortcut-copy">
+                          <span className="shortcut-label">{item.label}</span>
+                          {item.note && <span className="shortcut-note">{item.note}</span>}
+                        </div>
+                        <span className="shortcut-keys" aria-label={item.keys.join(' + ')}>
+                          {item.keys.map((k, i) => (
+                            <React.Fragment key={`${item.label}-${k}`}>
+                              {i > 0 && <span className="shortcut-plus" aria-hidden="true">+</span>}
+                              <kbd>{k}</kbd>
+                            </React.Fragment>
+                          ))}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

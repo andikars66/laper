@@ -613,6 +613,11 @@
   box-shadow: 0 0 0 3px var(--danger-soft);
 }
 
+.session-bar.is-anticipating {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
 .session-field {
   display: flex;
   flex-direction: column;
@@ -676,6 +681,63 @@
 .hero-dropzone:hover {
   border-color: var(--accent-primary);
   box-shadow: var(--shadow-md);
+}
+
+.hero-dropzone.is-loading-bridge {
+  border-style: solid;
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow-md);
+}
+
+.hero-dropzone-content,
+.hero-loading-bridge {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.hero-loading-bridge {
+  padding: 18px 0;
+}
+
+.hero-loading-orb {
+  width: 64px;
+  height: 64px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  display: grid;
+  place-items: center;
+  margin-bottom: 18px;
+  box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent-soft) 55%, transparent);
+}
+
+.hero-loading-track {
+  position: relative;
+  width: min(260px, 82%);
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.hero-loading-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 44%;
+  border-radius: 999px;
+  background: var(--accent-primary);
+  animation: laper-indeterminate-slide 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes laper-indeterminate-slide {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(250%);
+  }
 }
 
 .hero-dropzone-icon {
@@ -775,6 +837,16 @@
 .readiness-meter.is-complete {
   border-color: var(--success-border);
   background: var(--success-soft);
+  animation: laper-ready-glow 650ms var(--ease-out-expo);
+}
+
+@keyframes laper-ready-glow {
+  0% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.38);
+  }
+  100% {
+    box-shadow: 0 0 0 10px rgba(16, 185, 129, 0);
+  }
 }
 
 .readiness-meter-top {
@@ -797,8 +869,10 @@
   color: var(--success-text);
 }
 
-.ready-check-icon {
-  animation: laper-pop 320ms var(--ease-out-expo);
+.ready-check-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .btn-jump-incomplete {
@@ -835,7 +909,7 @@
   height: 100%;
   border-radius: var(--radius-pill);
   background: var(--accent-primary);
-  transition: width 300ms var(--ease-out-expo), background-color 250ms ease;
+  transition: background-color 250ms ease;
 }
 
 .readiness-meter.is-complete .readiness-fill {
@@ -1030,12 +1104,41 @@
   animation: laper-row-pulse 850ms var(--ease-out-expo);
 }
 
+.visit-row.is-just-added {
+  animation: laper-row-added 950ms var(--ease-out-expo);
+}
+
+.visit-table tbody td.is-cell-flash input,
+.visit-table tbody td.is-cell-flash textarea {
+  animation: laper-cell-flash 680ms var(--ease-out-expo);
+}
+
 @keyframes laper-row-pulse {
   0% {
     background: var(--success-soft);
   }
   100% {
     background: transparent;
+  }
+}
+
+@keyframes laper-row-added {
+  0% {
+    background: var(--accent-soft);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+@keyframes laper-cell-flash {
+  0% {
+    background: var(--accent-soft);
+    box-shadow: 0 0 0 2px var(--accent-primary);
+  }
+  100% {
+    background: var(--bg-surface);
+    box-shadow: 0 0 0 0 transparent;
   }
 }
 
@@ -1862,7 +1965,6 @@
   position: absolute;
   inset: 0;
   background: var(--bg-backdrop);
-  animation: laper-fade-in 200ms ease;
 }
 
 @keyframes laper-fade-in {
@@ -1884,18 +1986,6 @@
   box-shadow: var(--shadow-xl);
   display: flex;
   flex-direction: column;
-  animation: laper-drawer-in 240ms var(--ease-out-expo);
-}
-
-@keyframes laper-drawer-in {
-  from {
-    transform: translateX(28px);
-    opacity: 0.6;
-  }
-  to {
-    transform: translateX(0);
-    opacity: 1;
-  }
 }
 
 .drawer-header {
@@ -1967,6 +2057,7 @@
 }
 
 .drawer-tab {
+  position: relative;
   flex: 1;
   display: inline-flex;
   align-items: center;
@@ -1981,7 +2072,7 @@
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background var(--dur-fast) ease, color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+  transition: color var(--dur-fast) ease;
 }
 
 .drawer-tab:hover {
@@ -1989,10 +2080,26 @@
 }
 
 .drawer-tab.is-active {
-  background: var(--bg-surface);
   color: var(--accent-text);
-  border-color: var(--border-subtle);
+}
+
+.drawer-tab-pill {
+  position: absolute;
+  inset: 0;
+  border-radius: 7px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-xs);
+  pointer-events: none;
+}
+
+.drawer-tab-content {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
 .drawer-body {
@@ -2750,7 +2857,6 @@ dialog.stamp-settings-dialog[open] {
   place-items: center;
   padding: 24px;
   pointer-events: none;
-  animation: laper-fade-in 140ms ease;
 }
 
 .magnetic-drop-card {
@@ -2803,6 +2909,8 @@ dialog.stamp-settings-dialog[open] {
 }
 
 .floating-toast {
+  position: relative;
+  overflow: hidden;
   pointer-events: auto;
   display: flex;
   align-items: center;
@@ -2813,17 +2921,27 @@ dialog.stamp-settings-dialog[open] {
   box-shadow: var(--shadow-xl);
   font-size: 13.5px;
   font-weight: 500;
-  animation: laper-toast-in 220ms var(--ease-out-expo);
 }
 
-@keyframes laper-toast-in {
+.toast-countdown-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: currentColor;
+  opacity: 0.45;
+  transform-origin: left center;
+  animation: laper-toast-countdown linear forwards;
+  pointer-events: none;
+}
+
+@keyframes laper-toast-countdown {
   from {
-    opacity: 0;
-    transform: translateY(12px) scale(0.97);
+    transform: scaleX(1);
   }
   to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: scaleX(0);
   }
 }
 
@@ -3346,7 +3464,6 @@ dialog.stamp-settings-dialog[open] {
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-xl);
   color: var(--text-primary);
-  animation: laper-popover-in 160ms var(--ease-out-expo);
 }
 
 .shortcut-modal-header {
@@ -3509,7 +3626,6 @@ dialog.stamp-settings-dialog[open] {
   box-shadow: var(--shadow-xl);
   color: var(--text-primary);
   overflow: hidden;
-  animation: laper-popover-in 160ms var(--ease-out-expo);
 }
 
 .confirm-modal-top {
