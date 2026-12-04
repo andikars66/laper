@@ -9,7 +9,7 @@ Dokumen ini mengatur tampilan, sistem desain, dan interaksi Laper. [PRD.md](PRD.
 Aplikasi produktivitas cepat untuk menyusun laporan perjalanan dinas satuan maupun massal. Arah visual **Fresh Civic Utility** (terinspirasi Stripe / Wise): cerah, bersih, berenergi, berhierarki tegas namun ramah disentuh, dengan sudut membulat modern, elevasi lembut bertingkat, serta microinteractions taktil yang memberikan umpan balik langsung.
 
 - Identitas tab: **Laper: Laporan Perjadin Cepat**. Favicon dokumen dari `public/favicon.svg`.
-- **Header ringkas** satu baris: identitas `Laper` di kiri; **Smart Profile Pill**, tombol **Pengaturan Photostamp**, dan **Toggle Tema (Light/Dark)** di kanan. Tanpa navigasi Geostamp Satuan/Massal atau sidebar permanen.
+- **Header ringkas** satu baris: identitas `Laper` di kiri; **Smart Profile Pill** serta tombol ikon-only **Setelan** (memuat **Pengaturan Photostamp** dan switch **Efek salju musim dingin** `laper_atmosphere_mode`), **Shortcut** (khusus desktop), dan **Toggle Tema (Light/Dark)** di kanan. Tanpa navigasi Geostamp Satuan/Massal atau sidebar permanen.
 - **Progressive Canvas:** Ketika belum ada data, tampilkan satu kanvas fokus di tengah (Inline Session Bar + Hero Dropzone) tanpa toolbar kosong dan tanpa panel kanan mati.
 - **Full-Width Spreadsheet + Collapsible Slide-over Drawer:** Setelah data masuk, spreadsheet horizontal mendapat 100% lebar layar; panel kanan (Foto · Laporan A4 · Detail Lanjutan) tertutup secara default dan meluncur masuk sebagai drawer saat dibutuhkan.
 - Teks UI dalam bahasa Indonesia, sentence case, ringkas dan membimbing lewat kejelasan status & affordance.
@@ -60,7 +60,7 @@ Kontras teks biasa minimal 4,5:1; ikon, border input, dan fokus kontrol minimal 
 
 ### Desktop (`>960px`)
 Urutan vertikal bersih (diawali Skip Link *"Langsung ke daftar kunjungan"*):
-1. **AppHeader (sticky ringan):** Brand `Laper` + subjudul singkat di kiri; `Smart Profile Pill`, tombol `Stempel` (ikon + label), dan `Theme Toggle` di kanan.
+1. **AppHeader (sticky ringan):** Brand `Laper` + subjudul singkat di kiri; `Smart Profile Pill` serta tombol ikon-only `Setelan` (popover Pengaturan Photostamp & switch `Efek salju musim dingin`), `Shortcut` (`Ctrl+/`, tersembunyi di mobile), dan `Toggle Tema` di kanan.
 2. **Progressive Canvas (0 data)** *atau* **Active Workspace (≥1 data):**
    - **Inline Session Bar:** 1 baris proporsional — `Nama Kegiatan` (~55%), `Nomor ST` opsional (~28%), `Tanggal ST` opsional (~17%).
    - **Action & Readiness Bar:** `+ Tambah foto` · popover `Impor excel` | **Progress Bar Kesiapan Live** (`X dari Y siap` + tombol `Lompat ke yang belum lengkap`) | tombol `Pratinjau & Detail` · **Split Export Button** (`Unduh Word` + chevron ZIP/Cetak).
@@ -72,6 +72,7 @@ Urutan vertikal bersih (diawali Skip Link *"Langsung ke daftar kunjungan"*):
 - Action Bar membungkus rapi 2 baris; Spreadsheet mempertahankan kenyamanan input tanpa memotong kolom. Drawer tampil hingga `92vw`.
 
 ### Mobile (`≤640px`) — Responsive Stacked Cards & Sticky Bottom Bar
+- **Header ringkas:** Menampilkan brand `Laper` + `Smart Profile Pill` ringkas (`Isi profil` saat kosong) + tombol ikon `Setelan` & `Toggle Tema` (`40×40px`); tombol `Shortcut` disembunyikan otomatis.
 - Spreadsheet horizontal berubah otomatis menjadi daftar kartu vertikal (`border-radius: 14px`, padding `14px`, gap `12px`):
   - **Header Kartu:** Checkbox + Thumbnail 56×56px + Nama file + Status pill + Tombol `Pratinjau`.
   - **Isi Kartu:** Input Tanggal + Pill Hari → Combobox Lokasi → Compact Auto-Expand Uraian + tombol `Preset`.
@@ -117,6 +118,7 @@ Semua animasi bersifat fungsional, cepat (`150–260ms`, `cubic-bezier(0.16, 1, 
    - Auto-dismiss `3500ms` untuk pesan biasa dan `8000ms` untuk toast beraksi **Urungkan (Undo)**; hover/`focus-within` menjeda timer otomatis; tombol `×` menutup langsung; `Ctrl/Cmd+Z` memicu Undo saat buffer aktif.
 5. **Proteksi Data Sesi:** `beforeunload` guard aktif saat terdapat ≥1 kunjungan agar data tidak hilang karena refresh tak sengaja.
 6. **Popover Auto-Close & Fokus:** Semua menu menutup otomatis saat memilih aksi, klik di luar, atau menekan `Esc`. Semua kontrol memiliki 7 state lengkap (`default/hover/focus-visible/active/disabled/loading/error`), accessible name, dan focus ring terlihat (`outline: 2px solid var(--accent-primary); outline-offset: 2px`).
+7. **Dekorasi Musim Dingin Interaktif (Switch di `Setelan`):** Salju ambient adaptif Light/Dark (*Auto-Calm* di atas tabel aktif), kristal es halus di sudut kotak (mencair lembut saat hover/fokus), gundukan salju atas, dan kilau kesiapan 100%; jeda otomatis saat proses sibuk/tab tersembunyi, patuh `prefers-reduced-motion`, dan terisolasi penuh dari pratinjau A4 maupun cetak.
 
 ## 9. Peta implementasi utama
 

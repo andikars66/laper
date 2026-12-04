@@ -2,6 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { motion, useAnimate, useReducedMotion } from 'framer-motion';
 import { Briefcase, FileBadge2, Calendar } from 'lucide-react';
 import type { PerjadinProfile } from '../perjadinTypes';
+import type { ThemeMode } from '../useTheme';
+import { dispatchSnowPuff } from '../useAtmosphere';
+import { WinterFrostOverlay } from './WinterFrostOverlay';
 
 interface SessionContextBarProps {
   profile: PerjadinProfile;
@@ -11,6 +14,9 @@ interface SessionContextBarProps {
   compact?: boolean;
   anticipating?: boolean;
   trackWidth?: number;
+  winterEnabled?: boolean;
+  theme?: ThemeMode;
+  reducedMotion?: boolean;
 }
 
 type BarPhase = 'idle' | 'anticipating' | 'expanding' | 'collapsing';
@@ -36,6 +42,9 @@ export function SessionContextBar({
   compact = false,
   anticipating = false,
   trackWidth = 0,
+  winterEnabled = false,
+  theme = 'light',
+  reducedMotion = false,
 }: SessionContextBarProps) {
   const missingActivity = !profile.namaKegiatan?.trim();
   const prefersReducedMotion = useReducedMotion();
@@ -47,6 +56,7 @@ export function SessionContextBar({
   const prevCompactRef = useRef(compact);
   const prevAnticipatingRef = useRef(anticipating);
   const phaseTimerRef = useRef<number | null>(null);
+  const lastPuffMsRef = useRef(0);
 
   useEffect(() => {
     const wasCompact = prevCompactRef.current;
@@ -161,9 +171,23 @@ export function SessionContextBar({
       initial={false}
       animate={{ maxWidth: targetMaxWidth }}
       transition={{ maxWidth: widthTransition }}
-      className={`session-bar ${compact ? 'is-compact' : ''} ${phase === 'anticipating' || anticipating ? 'is-anticipating' : ''} ${phase === 'expanding' ? 'is-expanding' : ''} ${highlightActivity && missingActivity ? 'is-highlighted' : ''}`}
+      className={`session-bar ${compact ? 'is-compact' : ''} ${phase === 'anticipating' || anticipating ? 'is-anticipating' : ''} ${phase === 'expanding' ? 'is-expanding' : ''} ${highlightActivity && missingActivity ? 'is-highlighted' : ''} ${winterEnabled ? 'has-winter-fx' : ''}`}
       aria-label="Konteks kegiatan dan surat tugas"
+      onMouseEnter={(e) => {
+        if (!winterEnabled || reducedMotion) return;
+        const now = performance.now();
+        if (now - lastPuffMsRef.current < 1500) return;
+        lastPuffMsRef.current = now;
+        const rc = e.currentTarget.getBoundingClientRect();
+        dispatchSnowPuff(rc.left + rc.width * 0.16, rc.top + 2, { count: 7 });
+      }}
     >
+      <WinterFrostOverlay
+        enabled={winterEnabled}
+        theme={theme}
+        variant="session"
+        reducedMotion={reducedMotion}
+      />
       <span className="session-bar-sheen" aria-hidden="true" />
 
       <div className="session-field session-field-activity">

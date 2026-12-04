@@ -24,6 +24,8 @@ import {
   snappySpring,
   tactileTap,
 } from '../motionPresets';
+import type { ThemeMode } from '../useTheme';
+import { WinterFrostOverlay } from './WinterFrostOverlay';
 
 export type DrawerTab = 'Foto' | 'Laporan A4' | 'Detail Lanjutan';
 export type VisitSortKey = 'fileName' | 'date' | 'location';
@@ -607,6 +609,9 @@ interface VisitSpreadsheetProps {
   onChooseReplacement: (id: string) => void;
   onUpdateItem: (id: string, patch: Partial<BulkPhotoItem>, resolve?: boolean) => void;
   onPresetNotice: (msg: string, tone?: 'success' | 'warning') => void;
+  winterEnabled?: boolean;
+  theme?: ThemeMode;
+  reducedMotion?: boolean;
 }
 
 export function VisitSpreadsheet({
@@ -626,6 +631,9 @@ export function VisitSpreadsheet({
   onChooseReplacement,
   onUpdateItem,
   onPresetNotice,
+  winterEnabled = false,
+  theme = 'light',
+  reducedMotion = false,
 }: VisitSpreadsheetProps) {
   const prevReadyMapRef = useRef<Record<string, boolean>>({});
   const seenRowIdsRef = useRef<Set<string> | null>(null);
@@ -834,7 +842,16 @@ export function VisitSpreadsheet({
       : 'Urutkan lokasi A ke Z';
 
   return (
-    <section className="spreadsheet-card" aria-label="Daftar kunjungan laporan">
+    <section
+      className={`spreadsheet-card ${winterEnabled ? 'has-winter-fx' : ''}`}
+      aria-label="Daftar kunjungan laporan"
+    >
+      <WinterFrostOverlay
+        enabled={winterEnabled}
+        theme={theme}
+        variant="table"
+        reducedMotion={reducedMotion}
+      />
       <div className="spreadsheet-scroll">
         <table className="visit-table">
           <thead>

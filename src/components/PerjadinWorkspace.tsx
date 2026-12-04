@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useNotice } from '../useNotice';
 import { useTheme } from '../useTheme';
+import { dispatchSnowPuff, useAtmosphere } from '../useAtmosphere';
 import { printReports } from '../printReports';
 import { destination } from '../locationSearch';
 import type { BulkPhotoItem, StampConfig } from '../types';
@@ -52,6 +53,8 @@ import { MagneticDropOverlay } from './MagneticDropOverlay';
 import { PortalPopover } from './PortalPopover';
 import { ShortcutHelpModal } from './ShortcutHelpModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
+import { WinterAtmosphere } from './WinterAtmosphere';
+import { ButtonSnowPuff, ReadinessFrostSparkles } from './WinterAccents';
 import {
   STATE_TRANSITION_ANTICIPATION_MS,
   macroSpring,
@@ -106,6 +109,7 @@ export function PerjadinWorkspace({
   onDownloadExcelTemplate,
 }: Props) {
   const { theme, toggleTheme } = useTheme();
+  const { isWinter, toggleWinter, reducedMotion } = useAtmosphere();
   const [profile, setProfile] = useState(loadSavedPerjadinProfile);
   const [profileOpen, setProfileOpen] = useState(false);
   const [activeId, setActiveId] = useState('');
@@ -188,6 +192,8 @@ export function PerjadinWorkspace({
     STAMP_STYLES.find(
       (s) => s.id === (active?.stampStyle || globalStampConfig.stampStyle || 'modern-card')
     ) || STAMP_STYLES[0];
+  const activeStampPresetName =
+    STAMP_THEME_PRESETS.find((p) => p.id === globalStampConfig.themePreset)?.name || 'Kustom';
 
   useEffect(() => {
     savePerjadinProfile(profile);
@@ -698,6 +704,9 @@ export function PerjadinWorkspace({
               : `${photos.length} foto kunjungan berhasil ditambahkan.`,
           sheets.length && !photos.length ? 'warning' : 'success'
         );
+        if (isWinter && !reducedMotion) {
+          dispatchSnowPuff(window.innerWidth / 2, 220, { count: 12, sparkle: true });
+        }
       } catch (error) {
         setMessage(
           `Gagal membaca file: ${error instanceof Error ? error.message : 'Periksa format file.'}`,
@@ -709,7 +718,7 @@ export function PerjadinWorkspace({
         setProgress('');
       }
     },
-    [busy, onImportSpreadsheet, onAddPhotos, active?.id, bulkItems.length, setMessage]
+    [busy, onImportSpreadsheet, onAddPhotos, active?.id, bulkItems.length, setMessage, isWinter, reducedMotion]
   );
 
   // Full-window Magnetic Drag-and-Drop listeners
@@ -1256,6 +1265,13 @@ export function PerjadinWorkspace({
   return (
     <MotionConfig reducedMotion="user">
       <div className="laper-shell">
+      <WinterAtmosphere
+        enabled={isWinter}
+        theme={theme}
+        hasData={bulkItems.length > 0}
+        paused={busy}
+        reducedMotion={reducedMotion}
+      />
       {/* Hidden file inputs */}
       <input
         ref={replacementInput}
@@ -1325,9 +1341,12 @@ export function PerjadinWorkspace({
         profileOpen={profileOpen}
         onToggleProfile={setProfileOpen}
         onOpenStampSettings={() => setStampSettingsOpen(true)}
+        stampSummary={`${activeStyleDef.name} · ${activeStampPresetName}`}
         onOpenShortcuts={() => setShortcutsOpen(true)}
         theme={theme}
         onToggleTheme={toggleTheme}
+        winterEnabled={isWinter}
+        onToggleWinter={toggleWinter}
         profileNameInputRef={profileNameInputRef}
       />
 
@@ -1374,6 +1393,9 @@ export function PerjadinWorkspace({
             compact={bulkItems.length === 0}
             anticipating={anticipating}
             trackWidth={sessionTrackWidth}
+            winterEnabled={isWinter}
+            theme={theme}
+            reducedMotion={reducedMotion}
           />
         </div>
 
@@ -1384,6 +1406,9 @@ export function PerjadinWorkspace({
             busy={busy}
             anticipating={anticipating}
             progress={progress}
+            winterEnabled={isWinter}
+            theme={theme}
+            reducedMotion={reducedMotion}
           />
         ) : (
           <div className="active-workspace">
@@ -1487,6 +1512,7 @@ export function PerjadinWorkspace({
 
               {/* Live Readiness Progress Bar */}
               <div className={`readiness-meter ${allReady ? 'is-complete' : ''}`}>
+                <ReadinessFrostSparkles enabled={isWinter} active={allReady} />
                 <div className="readiness-meter-top">
                   <span className="readiness-count">
                     {allReady ? (
@@ -1552,11 +1578,17 @@ export function PerjadinWorkspace({
                 <div className="split-export-group">
                   <motion.button
                     type="button"
-                    className={`btn-primary split-main ${allReady ? 'is-ready-cta' : ''}`}
+                    className={`btn-primary split-main ${allReady ? 'is-ready-cta' : ''} ${isWinter ? 'has-winter-puff' : ''}`}
                     disabled={busy || !bulkItems.length}
                     whileTap={tactileTap}
+                    onMouseEnter={(e) => {
+                      if (!isWinter || reducedMotion) return;
+                      const rc = e.currentTarget.getBoundingClientRect();
+                      dispatchSnowPuff(rc.right - 20, rc.top, { count: 6 });
+                    }}
                     onClick={() => void handleDownload('docx')}
                   >
+                    <ButtonSnowPuff enabled={isWinter} compact />
                     <Download size={16} aria-hidden="true" />
                     <span>
                       Unduh Word{selected.length ? ` (${selected.length})` : ''}
@@ -1738,6 +1770,9 @@ export function PerjadinWorkspace({
                 onChooseReplacement={chooseReplacement}
                 onUpdateItem={(id, patch, resolve) => onUpdateBulkItem?.(id, patch, resolve)}
                 onPresetNotice={(msg, tone = 'success') => setMessage(msg, tone)}
+                winterEnabled={isWinter}
+                theme={theme}
+                reducedMotion={reducedMotion}
               />
             </motion.div>
 

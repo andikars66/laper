@@ -36,7 +36,7 @@ Pedoman implementasi, modifikasi dan perawatan Laper: Laporan Perjadin Cepat. Di
 - Draf dapat diedit/preview, tetapi ekspor dan cetak memerlukan foto. Pemasangan foto mempertahankan ID, hari/tanggal/jam, lokasi, tujuan, uraian, profil/ST dan switch.
 - Pemetaan metadata spreadsheet ke baris yang sudah ada perlu dapat diperiksa. Jangan diam-diam memakai urutan saat nama tidak cocok/ambigu; pemetaan urutan harus eksplisit.
 - Hasil async tidak boleh menimpa pilihan lokasi atau edit yang lebih baru. Nonaktifkan hasil spasial lama selama resolusi lokasi baru berlangsung.
-- Profil, konteks ST terakhir, tema (`laper_theme`), dan konfigurasi photostamp (`laper_stamp_config_v2`) disimpan di `localStorage`. Tanggal default lokal hari ini, waktu 09–15 dengan menit/detik acak; jangan menimpa nilai manual/impor.
+- Profil, konteks ST terakhir, tema (`laper_theme`), mode dekorasi musim dingin (`laper_atmosphere_mode`, default `'winter'`), dan konfigurasi photostamp (`laper_stamp_config_v2`) disimpan di `localStorage`. Tanggal default lokal hari ini, waktu 09–15 dengan menit/detik acak; jangan menimpa nilai manual/impor.
 
 ## 5. Lokasi dan koordinat
 
@@ -50,7 +50,7 @@ Pedoman implementasi, modifikasi dan perawatan Laper: Laporan Perjadin Cepat. Di
 
 ## 6. Photostamp dan memori
 
-- Switch **Tambah photostamp** berada di tab Detail Lanjutan pada Slide-over Drawer, on secara default; gunakan `role="switch"`, `aria-checked`, keyboard dan fokus terlihat. Dialog pengaturan photostamp dapat dibuka via tombol `Stempel` di header atas dan di tab Foto/Detail Lanjutan, dengan live preview real-time dan default **Hitam Putih · Poligon Bersih**.
+- Switch **Tambah photostamp** berada di tab Detail Lanjutan pada Slide-over Drawer, on secara default; gunakan `role="switch"`, `aria-checked`, keyboard dan fokus terlihat. Dialog pengaturan photostamp dapat dibuka via menu `Setelan` → `Pengaturan Photostamp` di header atas dan di tab Foto/Detail Lanjutan, dengan live preview real-time dan default **Hitam Putih · Poligon Bersih**.
 - Pengaturan stempel (style layout, paket cepat warna & font, peta mini wilayah, posisi 4 sudut, ukuran teks, kepekatan latar) tersimpan di `localStorage` (`laper_stamp_config_v2`) dan berlaku konsisten di Foto, A4, Word gabungan, ZIP dan cetak.
 - Off memakai isi foto asli pada preview/A4/Word/ZIP/cetak, tanpa overlay baru. Jam/koordinat disembunyikan dan tidak wajib; pencarian lokasi untuk tujuan tidak melakukan sampling atau memuat boundaries.
 - Daftar hanya menyimpan `File` dan thumbnail maksimal 150px. Decode preview hanya ketika foto aktif dibutuhkan oleh drawer/preview; tutup bitmap saat berganti/menutup/unmount. Jangan decode semua foto besar sekaligus.
@@ -71,7 +71,7 @@ Pedoman implementasi, modifikasi dan perawatan Laper: Laporan Perjadin Cepat. Di
 ## 8. Interaksi, tema, aksesibilitas dan notifikasi
 
 - Ikuti rincian [DESIGN.md](DESIGN.md) dan [docs/redesign/BLUEPRINT.md](docs/redesign/BLUEPRINT.md), termasuk sistem **Fresh Civic Utility**, **Dual Theme (Light/Dark)** via semantic CSS tokens terverifikasi WCAG 2.2 AA, React Portal (`position: fixed` + auto-flip) untuk overlay dalam tabel, popover auto-close, WAI-ARIA Tabs & Drawer focus trap, skip link, `scroll-margin` anti-obscured focus, dan adaptasi Mobile Stacked Cards + Sticky Bottom Bar.
-- Hormati `prefers-reduced-motion` untuk semua transisi dan microinteractions (drawer, progress bar, row pulse, drop overlay, floating toast).
+- Hormati `prefers-reduced-motion` untuk semua transisi dan microinteractions (drawer, progress bar, row pulse, drop overlay, floating toast, serta dekorasi musim dingin di menu `Setelan` yang juga otomatis jeda saat sibuk/tab tersembunyi dan terisolasi dari A4/cetak).
 - **Floating Toast** bertipe eksplisit (`success` hijau, `warning` kuning, `error` merah; `role="alert"` untuk error) dalam container `aria-live` permanen tanpa layout shift. Auto-dismiss `3500ms` (`8000ms` untuk toast Undo dengan pause saat hover/`focus-within` dan shortcut `Ctrl/Cmd+Z`), tombol tutup menutup langsung. Bersihkan timer pada unmount; jangan klasifikasi lewat regex pesan.
 - Progres proses berjalan dan status kelengkapan baris bukan timer toast dan tetap tampil sesuai keadaan aktual.
 

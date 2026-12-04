@@ -2,6 +2,10 @@ import React, { useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { UploadCloud, FileSpreadsheet, ShieldCheck, Loader2 } from 'lucide-react';
 import { macroSpring, snappySpring, smoothTween, tactileTap } from '../motionPresets';
+import type { ThemeMode } from '../useTheme';
+import { dispatchSnowPuff } from '../useAtmosphere';
+import { WinterFrostOverlay } from './WinterFrostOverlay';
+import { ButtonSnowPuff } from './WinterAccents';
 
 interface ProgressiveEmptyCanvasProps {
   onUploadFiles: (files: FileList | null) => void;
@@ -9,6 +13,9 @@ interface ProgressiveEmptyCanvasProps {
   busy: boolean;
   anticipating?: boolean;
   progress?: string;
+  winterEnabled?: boolean;
+  theme?: ThemeMode;
+  reducedMotion?: boolean;
 }
 
 /**
@@ -21,8 +28,12 @@ export function ProgressiveEmptyCanvas({
   busy,
   anticipating = false,
   progress = '',
+  winterEnabled = false,
+  theme = 'light',
+  reducedMotion = false,
 }: ProgressiveEmptyCanvasProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const lastPuffMsRef = useRef(0);
   const isLoading = busy || anticipating;
 
   return (
@@ -33,7 +44,7 @@ export function ProgressiveEmptyCanvas({
       transition={smoothTween}
     >
       <motion.section
-        className={`hero-dropzone ${isLoading ? 'is-loading-bridge' : ''}`}
+        className={`hero-dropzone ${isLoading ? 'is-loading-bridge' : ''} ${winterEnabled ? 'has-winter-fx' : ''}`}
         aria-label="Area unggah foto atau Excel"
         initial={{ opacity: 0, y: 16, scale: 0.975 }}
         animate={
@@ -43,7 +54,21 @@ export function ProgressiveEmptyCanvas({
         }
         transition={macroSpring}
         whileHover={isLoading ? undefined : 'hovered'}
+        onMouseEnter={(e) => {
+          if (!winterEnabled || reducedMotion || isLoading) return;
+          const now = performance.now();
+          if (now - lastPuffMsRef.current < 1800) return;
+          lastPuffMsRef.current = now;
+          const rc = e.currentTarget.getBoundingClientRect();
+          dispatchSnowPuff(rc.left + rc.width * 0.82, rc.top + 3, { count: 8 });
+        }}
       >
+        <WinterFrostOverlay
+          enabled={winterEnabled}
+          theme={theme}
+          variant="hero"
+          reducedMotion={reducedMotion}
+        />
         <input
           ref={fileInputRef}
           type="file"
@@ -97,6 +122,14 @@ export function ProgressiveEmptyCanvas({
                 transition={snappySpring}
               >
                 <UploadCloud size={30} strokeWidth={1.8} />
+                {winterEnabled && (
+                  <svg className="winter-hero-glint" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path
+                      d="M8 1 L9.4 6.6 L15 8 L9.4 9.4 L8 15 L6.6 9.4 L1 8 L6.6 6.6 Z"
+                      fill="var(--winter-sparkle-color, #38bdf8)"
+                    />
+                  </svg>
+                )}
               </motion.div>
 
               <h2 className="hero-dropzone-title">Mulai dari foto lapangan atau Excel</h2>
@@ -107,11 +140,17 @@ export function ProgressiveEmptyCanvas({
               <div className="hero-dropzone-actions">
                 <motion.button
                   type="button"
-                  className="btn-primary btn-lg"
+                  className={`btn-primary btn-lg ${winterEnabled ? 'has-winter-puff' : ''}`}
                   disabled={busy}
                   whileTap={tactileTap}
+                  onMouseEnter={(e) => {
+                    if (!winterEnabled || reducedMotion) return;
+                    const rc = e.currentTarget.getBoundingClientRect();
+                    dispatchSnowPuff(rc.right - 26, rc.top, { count: 6 });
+                  }}
                   onClick={() => fileInputRef.current?.click()}
                 >
+                  <ButtonSnowPuff enabled={winterEnabled} />
                   Pilih foto atau Excel / CSV
                 </motion.button>
                 {onDownloadTemplate && (

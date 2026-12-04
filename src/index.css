@@ -125,6 +125,15 @@
   .a4-measure {
     display: none !important;
   }
+
+  .winter-snow-canvas,
+  .winter-frost-overlay,
+  .winter-brand-snowcap,
+  .winter-btn-snowpuff,
+  .winter-readiness-sparkles,
+  .winter-hero-glint {
+    display: none !important;
+  }
 }
 
 /* ==========================================================================
@@ -317,6 +326,16 @@
   flex: none;
 }
 
+.profile-pill-missing-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-missing-short {
+  display: none;
+}
+
 .btn-utility {
   display: inline-flex;
   align-items: center;
@@ -330,7 +349,7 @@
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease, transform var(--dur-fast) ease;
+  transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease, transform var(--dur-fast) ease;
 }
 
 .btn-utility:hover {
@@ -340,6 +359,22 @@
 
 .btn-utility:active {
   transform: scale(0.98);
+}
+
+.btn-utility.btn-icon-only {
+  width: 38px;
+  min-width: 38px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0;
+  justify-content: center;
+  flex: none;
+}
+
+.btn-utility.is-open {
+  background: var(--accent-soft);
+  border-color: var(--accent-primary);
+  color: var(--accent-text);
 }
 
 /* ==========================================================================
@@ -621,9 +656,10 @@
 .session-bar-sheen {
   position: absolute;
   top: 0;
-  left: 0;
-  right: 0;
+  left: 12px;
+  right: 12px;
   height: 2.5px;
+  border-radius: var(--radius-pill);
   background: linear-gradient(
     90deg,
     transparent 0%,
@@ -1868,6 +1904,123 @@
   font-size: 12px;
   font-weight: 600;
   color: var(--success-text);
+}
+
+/* Header Setelan Popover */
+.settings-popover-header {
+  padding: 13px 16px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.settings-popover-header h2 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.settings-popover-header p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.settings-popover-body {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.settings-item-btn {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-fast) ease;
+}
+
+.settings-item-btn:hover {
+  background: var(--bg-hover);
+}
+
+.settings-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 10px;
+  border-radius: var(--radius-md);
+  transition: background var(--dur-fast) ease;
+}
+
+.settings-switch-row:hover {
+  background: var(--bg-subtle);
+}
+
+.settings-switch-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  flex: 1;
+}
+
+.settings-item-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  display: grid;
+  place-items: center;
+  flex: none;
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.settings-item-icon.is-winter {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+:root[data-theme='dark'] .settings-item-icon.is-winter {
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+}
+
+.settings-item-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  cursor: pointer;
+}
+
+.settings-item-copy strong {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+
+.settings-item-copy span {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-item-chevron {
+  color: var(--text-muted);
+  flex: none;
 }
 
 /* Menu Popovers (Import & Split Export) */
@@ -3381,14 +3534,19 @@ dialog.stamp-settings-dialog[open] {
 @media (max-width: 640px) {
   .app-header-inner {
     padding: 8px 12px;
+    gap: 10px;
+    min-height: 58px;
+  }
+
+  .brand-lockup {
+    flex: none;
     gap: 8px;
-    min-height: 56px;
   }
 
   .brand-mark {
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
   }
 
   .brand-title {
@@ -3397,31 +3555,50 @@ dialog.stamp-settings-dialog[open] {
 
   .brand-subtitle,
   .btn-utility-label,
+  .btn-nav-shortcut,
   .profile-pill-role,
-  .profile-pill-icon {
+  .profile-pill-icon,
+  .profile-missing-full {
     display: none;
   }
 
+  .profile-missing-short {
+    display: inline;
+  }
+
   .header-actions {
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: flex-end;
     flex-wrap: nowrap;
     gap: 6px;
   }
 
   .profile-pill {
-    max-width: 146px;
-    min-height: 36px;
-    padding: 3px 9px 3px 5px;
-    gap: 6px;
+    flex: 0 1 178px;
+    min-width: 0;
+    max-width: 178px;
+    min-height: 40px;
+    padding: 4px 10px 4px 5px;
+    gap: 7px;
   }
 
   .profile-pill.is-missing {
-    padding-left: 9px;
+    padding: 4px 10px;
   }
 
   .btn-utility {
-    min-height: 36px;
-    min-width: 36px;
-    padding: 0 9px;
+    min-height: 40px;
+    min-width: 40px;
+    padding: 0 10px;
+  }
+
+  .btn-utility.btn-icon-only {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
+    padding: 0;
   }
 
   .workspace-container {
@@ -3969,5 +4146,322 @@ dialog.stamp-settings-dialog[open] {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .winter-readiness-sparkles,
+  .winter-hero-glint {
+    animation: none !important;
+  }
+}
+
+/* ==========================================================================
+   Winter Atmosphere & Frost Decorations (Paket B — Interactive & Subtle)
+   ========================================================================== */
+:root[data-theme='light'] {
+  --winter-cap-fill: #ffffff;
+  --winter-cap-stroke: #93c5fd;
+  --winter-sparkle-color: #38bdf8;
+  --winter-sparkle-alt: #60a5fa;
+}
+
+:root[data-theme='dark'] {
+  --winter-cap-fill: #f0f9ff;
+  --winter-cap-stroke: #bae6fd;
+  --winter-sparkle-color: #7dd3fc;
+  --winter-sparkle-alt: #bae6fd;
+}
+
+.winter-snow-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 38;
+}
+
+:root[data-atmosphere='winter'] .app-header {
+  border-bottom-color: rgba(147, 197, 253, 0.52);
+}
+
+:root[data-theme='dark'][data-atmosphere='winter'] .app-header {
+  border-bottom-color: rgba(125, 211, 252, 0.22);
+}
+
+/* Cute snow cap perched on Laper brand icon */
+:root[data-atmosphere='winter'] .brand-mark {
+  position: relative;
+  overflow: visible;
+}
+
+.winter-brand-snowcap {
+  position: absolute;
+  top: -6px;
+  left: -9%;
+  width: 118%;
+  height: 15px;
+  pointer-events: none;
+  z-index: 2;
+  filter: drop-shadow(0 1px 2px rgba(37, 99, 235, 0.22));
+  transition: transform 240ms var(--ease-out-expo);
+}
+
+.winter-brand-snowcap svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.brand-lockup:hover .winter-brand-snowcap {
+  transform: translateY(-1.5px) rotate(-4deg);
+}
+
+/* Frosted primary boxes */
+.session-bar.has-winter-fx,
+.spreadsheet-card.has-winter-fx {
+  position: relative;
+  overflow: visible;
+}
+
+.hero-dropzone.has-winter-fx {
+  position: relative;
+}
+
+.spreadsheet-card.has-winter-fx > .spreadsheet-scroll {
+  border-radius: inherit;
+}
+
+.session-bar.has-winter-fx:not(.is-highlighted):not(.is-anticipating),
+.hero-dropzone.has-winter-fx:not(.is-loading-bridge),
+.spreadsheet-card.has-winter-fx {
+  border-color: rgba(147, 197, 253, 0.6);
+  box-shadow:
+    0 10px 28px -10px rgba(59, 130, 246, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    var(--shadow-xs);
+}
+
+:root[data-theme='dark'] .session-bar.has-winter-fx:not(.is-highlighted):not(.is-anticipating),
+:root[data-theme='dark'] .hero-dropzone.has-winter-fx:not(.is-loading-bridge),
+:root[data-theme='dark'] .spreadsheet-card.has-winter-fx {
+  border-color: rgba(186, 230, 253, 0.22);
+  box-shadow:
+    0 12px 30px -10px rgba(2, 12, 32, 0.55),
+    inset 0 1px 0 rgba(224, 242, 254, 0.18),
+    var(--shadow-xs);
+}
+
+.winter-frost-overlay {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.winter-frost-clip {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.winter-frost-corners {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  transition: opacity 450ms ease, filter 450ms ease;
+}
+
+/* Interactive Hover / Focus Thaw: corner frost melts softly when typing or hovering */
+.has-winter-fx:hover > .winter-frost-overlay .winter-frost-corners {
+  opacity: 0.62;
+}
+
+.has-winter-fx:focus-within > .winter-frost-overlay .winter-frost-corners {
+  opacity: 0.28;
+  filter: blur(0.4px);
+}
+
+/* Organic Top Snow Drifts (anchored left & right so Framer Motion width spring stays crisp) */
+.winter-snow-rim {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -7px;
+  height: 22px;
+  pointer-events: none;
+  z-index: 8;
+}
+
+.winter-snow-drift {
+  position: absolute;
+  top: 0;
+  height: 24px;
+  width: clamp(92px, 24%, 235px);
+  pointer-events: none;
+}
+
+.winter-snow-drift.is-left {
+  left: 16px;
+}
+
+.winter-snow-drift.is-right {
+  right: 16px;
+  transform: scaleX(-1);
+}
+
+.winter-frost-overlay.is-table .winter-snow-drift {
+  width: clamp(110px, 16%, 220px);
+}
+
+/* Cute snow puff on primary CTA buttons */
+.btn-primary.has-winter-puff {
+  position: relative;
+  overflow: visible;
+}
+
+.winter-btn-snowpuff {
+  position: absolute;
+  top: -6px;
+  right: 10px;
+  width: 56px;
+  height: 14px;
+  pointer-events: none;
+  z-index: 3;
+  filter: drop-shadow(0 1px 2px rgba(37, 99, 235, 0.2));
+  transition: transform 220ms var(--ease-out-expo);
+}
+
+.winter-btn-snowpuff.is-compact {
+  right: 6px;
+  width: 44px;
+  height: 12px;
+}
+
+.winter-btn-snowpuff svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.btn-primary.has-winter-puff:hover .winter-btn-snowpuff {
+  transform: translateY(-1.5px) scale(1.04);
+}
+
+/* Hero icon subtle crystal glint */
+.hero-dropzone-icon {
+  position: relative;
+}
+
+.winter-hero-glint {
+  position: absolute;
+  top: -4px;
+  right: -5px;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  animation: winter-twinkle 2.8s ease-in-out infinite;
+}
+
+/* 100% Readiness frost sparkle celebration */
+.readiness-meter.is-complete {
+  position: relative;
+}
+
+:root[data-atmosphere='winter'] .readiness-meter.is-complete .readiness-fill {
+  background: linear-gradient(90deg, #059669 0%, #10b981 65%, #38bdf8 100%);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.28);
+}
+
+:root[data-theme='dark'][data-atmosphere='winter'] .readiness-meter.is-complete .readiness-fill {
+  background: linear-gradient(90deg, #10b981 0%, #34d399 65%, #7dd3fc 100%);
+  box-shadow: 0 0 12px rgba(125, 211, 252, 0.42);
+}
+
+.winter-readiness-sparkles {
+  position: absolute;
+  inset: -6px -10px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.winter-sp {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  animation: winter-twinkle 2.4s ease-in-out infinite;
+}
+
+.winter-sp.sp-1 {
+  top: 0;
+  left: 6px;
+  width: 11px;
+  height: 11px;
+}
+
+.winter-sp.sp-2 {
+  top: -2px;
+  right: 34px;
+  width: 10px;
+  height: 10px;
+  animation-delay: 0.6s;
+}
+
+.winter-sp.sp-3 {
+  top: 4px;
+  right: 2px;
+  width: 13px;
+  height: 13px;
+  animation-delay: 1.1s;
+}
+
+.winter-sp.sp-4 {
+  bottom: -2px;
+  right: 68px;
+  width: 10px;
+  height: 10px;
+  animation-delay: 1.5s;
+}
+
+@keyframes winter-twinkle {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+@media (max-width: 860px) {
+  .spreadsheet-card.has-winter-fx > .winter-frost-overlay {
+    display: none;
+  }
+
+  .spreadsheet-card.has-winter-fx {
+    border-color: transparent;
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 375px) {
+  .profile-pill {
+    max-width: 148px;
+  }
+}
+
+@media (max-width: 640px) {
+  .winter-snow-drift {
+    width: clamp(68px, 28%, 116px);
+  }
+
+  .winter-btn-snowpuff {
+    width: 44px;
+    right: 8px;
   }
 }

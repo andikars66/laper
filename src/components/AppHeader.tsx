@@ -1,8 +1,21 @@
-import React, { useRef } from 'react';
-import { FileText, Keyboard, Moon, Settings2, Sun, UserCheck, AlertCircle, Check } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import {
+  FileText,
+  Keyboard,
+  Moon,
+  Settings,
+  SlidersHorizontal,
+  Snowflake,
+  Sun,
+  UserCheck,
+  AlertCircle,
+  Check,
+  ChevronRight,
+} from 'lucide-react';
 import type { PerjadinProfile } from '../perjadinTypes';
 import type { ThemeMode } from '../useTheme';
 import { PortalPopover } from './PortalPopover';
+import { BrandSnowCap } from './WinterAccents';
 
 interface AppHeaderProps {
   profile: PerjadinProfile;
@@ -10,9 +23,12 @@ interface AppHeaderProps {
   profileOpen: boolean;
   onToggleProfile: (open: boolean) => void;
   onOpenStampSettings: () => void;
+  stampSummary?: string;
   onOpenShortcuts?: () => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
+  winterEnabled: boolean;
+  onToggleWinter: () => void;
   profileNameInputRef?: React.RefObject<HTMLInputElement | null>;
 }
 
@@ -32,12 +48,17 @@ export function AppHeader({
   profileOpen,
   onToggleProfile,
   onOpenStampSettings,
+  stampSummary,
   onOpenShortcuts,
   theme,
   onToggleTheme,
+  winterEnabled,
+  onToggleWinter,
   profileNameInputRef,
 }: AppHeaderProps) {
   const pillRef = useRef<HTMLButtonElement>(null);
+  const settingsBtnRef = useRef<HTMLButtonElement>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const hasName = Boolean(profile.nama.trim());
 
   return (
@@ -49,6 +70,7 @@ export function AppHeader({
         <div className="app-header-inner">
           <div className="brand-lockup">
             <div className="brand-mark" aria-hidden="true">
+              <BrandSnowCap enabled={winterEnabled} />
               <FileText size={18} strokeWidth={2.2} />
             </div>
             <div className="brand-copy">
@@ -64,7 +86,10 @@ export function AppHeader({
               className={`profile-pill ${hasName ? 'is-complete' : 'is-missing'}`}
               aria-expanded={profileOpen}
               aria-haspopup="dialog"
-              onClick={() => onToggleProfile(!profileOpen)}
+              onClick={() => {
+                setSettingsOpen(false);
+                onToggleProfile(!profileOpen);
+              }}
             >
               {hasName ? (
                 <>
@@ -80,7 +105,10 @@ export function AppHeader({
               ) : (
                 <>
                   <AlertCircle size={15} className="profile-missing-icon" aria-hidden="true" />
-                  <span className="profile-pill-missing-label">Lengkapi profil pegawai</span>
+                  <span className="profile-pill-missing-label">
+                    <span className="profile-missing-full">Lengkapi profil pegawai</span>
+                    <span className="profile-missing-short">Isi profil</span>
+                  </span>
                 </>
               )}
             </button>
@@ -148,42 +176,107 @@ export function AppHeader({
             </PortalPopover>
 
             <button
+              ref={settingsBtnRef}
               type="button"
-              className="btn-utility"
-              onClick={onOpenStampSettings}
-              aria-label="Pengaturan photostamp"
-              title="Atur gaya dan warna photostamp"
+              className={`btn-utility btn-icon-only ${settingsOpen ? 'is-open' : ''}`}
+              onClick={() => {
+                onToggleProfile(false);
+                setSettingsOpen((prev) => !prev);
+              }}
+              aria-expanded={settingsOpen}
+              aria-haspopup="dialog"
+              aria-label="Setelan"
+              title="Setelan"
             >
-              <Settings2 size={16} aria-hidden="true" />
-              <span className="btn-utility-label">Stempel</span>
+              <Settings size={18} aria-hidden="true" />
             </button>
+
+            <PortalPopover
+              open={settingsOpen}
+              anchorRef={settingsBtnRef}
+              onClose={() => setSettingsOpen(false)}
+              align="end"
+              minWidth={286}
+              maxWidth={324}
+              className="settings-popover"
+              role="dialog"
+              ariaLabel="Setelan"
+            >
+              <div className="settings-popover-header">
+                <h2>Setelan</h2>
+                <p>Atur photostamp dan tampilan aplikasi.</p>
+              </div>
+              <div className="settings-popover-body">
+                <button
+                  type="button"
+                  className="settings-item-btn"
+                  onClick={() => {
+                    setSettingsOpen(false);
+                    onOpenStampSettings();
+                  }}
+                >
+                  <span className="settings-item-icon" aria-hidden="true">
+                    <SlidersHorizontal size={16} />
+                  </span>
+                  <span className="settings-item-copy">
+                    <strong>Pengaturan Photostamp</strong>
+                    <span>{stampSummary || 'Gaya, warna, huruf & peta mini'}</span>
+                  </span>
+                  <ChevronRight size={16} className="settings-item-chevron" aria-hidden="true" />
+                </button>
+
+                <div className="settings-switch-row">
+                  <div className="settings-switch-left">
+                    <span
+                      className={`settings-item-icon ${winterEnabled ? 'is-winter' : ''}`}
+                      aria-hidden="true"
+                    >
+                      <Snowflake size={16} />
+                    </span>
+                    <label htmlFor="header-winter-switch" className="settings-item-copy">
+                      <strong>Efek salju musim dingin</strong>
+                      <span>Salju turun &amp; kristal es tepi kotak</span>
+                    </label>
+                  </div>
+                  <button
+                    id="header-winter-switch"
+                    type="button"
+                    role="switch"
+                    aria-checked={winterEnabled}
+                    aria-label="Efek salju musim dingin"
+                    className="switch-control"
+                    onClick={onToggleWinter}
+                  >
+                    <span className="switch-thumb" />
+                  </button>
+                </div>
+              </div>
+            </PortalPopover>
 
             {onOpenShortcuts && (
               <button
                 type="button"
-                className="btn-utility"
+                className="btn-utility btn-icon-only btn-nav-shortcut"
                 onClick={onOpenShortcuts}
                 aria-label="Daftar shortcut keyboard"
-                title="Daftar shortcut keyboard (Ctrl+/ atau ?)"
+                title="Shortcut keyboard (Ctrl+/ atau ?)"
               >
-                <Keyboard size={16} aria-hidden="true" />
-                <span className="btn-utility-label">Shortcut</span>
+                <Keyboard size={18} aria-hidden="true" />
               </button>
             )}
 
             <button
               type="button"
-              className="btn-utility"
+              className="btn-utility btn-icon-only"
               onClick={onToggleTheme}
               aria-label={theme === 'dark' ? 'Beralih ke mode terang' : 'Beralih ke mode gelap'}
               title={theme === 'dark' ? 'Beralih ke mode terang' : 'Beralih ke mode gelap'}
             >
               {theme === 'dark' ? (
-                <Sun size={16} aria-hidden="true" />
+                <Sun size={18} aria-hidden="true" />
               ) : (
-                <Moon size={16} aria-hidden="true" />
+                <Moon size={18} aria-hidden="true" />
               )}
-              <span className="btn-utility-label">{theme === 'dark' ? 'Terang' : 'Gelap'}</span>
             </button>
           </div>
         </div>
