@@ -7,6 +7,10 @@ import {
   Eye,
   ImagePlus,
   Sparkles,
+  ClipboardList,
+  Loader2,
+  RefreshCw,
+  RotateCcw,
   Pencil,
   ArrowUpDown,
   ArrowUp,
@@ -16,6 +20,7 @@ import type { BulkPhotoItem } from '../types';
 import { destination } from '../locationSearch';
 import { getIndonesianDayName } from '../spatial';
 import { URAIAN_PRESETS, URAIAN_VARIATION_GROUPS } from '../perjadinTypes';
+import { countUraianWords, type UraianAiHistoryEntry } from '../aiUraian';
 import { DateTimeField, LocationField, type LocationOption } from './ReportFields';
 import { PortalPopover } from './PortalPopover';
 import {
@@ -314,20 +319,30 @@ function HoverZoomThumb({
 interface CompactUraianCellProps {
   item: BulkPhotoItem;
   rowIndex: number;
+  busy: boolean;
+  isRefining: boolean;
+  aiHistory?: UraianAiHistoryEntry;
   invalid: boolean;
   describedBy?: string;
   onFocusRow: () => void;
   onUpdateUraian: (text: string, presetNotice?: string) => void;
+  onRefineAi: (regenerate?: boolean) => void;
+  onRevertAi: () => void;
   onVerticalKey: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void;
 }
 
 function CompactUraianCell({
   item,
   rowIndex,
+  busy,
+  isRefining,
+  aiHistory,
   invalid,
   describedBy,
   onFocusRow,
   onUpdateUraian,
+  onRefineAi,
+  onRevertAi,
   onVerticalKey,
 }: CompactUraianCellProps) {
   const [focused, setFocused] = useState(false);
@@ -339,6 +354,11 @@ function CompactUraianCell({
   const value = item.uraianKegiatan || '';
 
   const matchedPreset = URAIAN_PRESETS.find((p) => p.text === value);
+  const wordCount = countUraianWords(value);
+  const isUnmodifiedAiResult = Boolean(aiHistory && value.trim() === aiHistory.generatedText.trim());
+  const canRevertOriginal = Boolean(
+    aiHistory && value.trim() !== aiHistory.originalPoints.trim()
+  );
 
   const COLLAPSED_HEIGHT = 38;
   const mirrorRef = useRef<HTMLDivElement>(null);
@@ -491,7 +511,7 @@ function CompactUraianCell({
     <div
       className={`uraian-cell ${focused ? 'is-expanded' : ''} ${
         !focused && settledCollapsed ? 'is-collapsed-settled' : ''
-      }`}
+      } ${isRefining ? 'is-ai-refining' : ''}`}
     >
       <div className="uraian-field-wrap">
         <div ref={mirrorRef} className="uraian-measure-mirror" aria-hidden="true">
@@ -507,9 +527,11 @@ function CompactUraianCell({
           aria-label={`Uraian kegiatan ${item.fileName}`}
           aria-invalid={invalid || undefined}
           aria-describedby={describedBy}
-          placeholder="Ketik uraian kegiatan…"
+          aria-busy={isRefining || undefined}
+          placeholder="Ketik poin singkat lalu klik ikon AI, atau tulis uraian…"
           title={!focused && value.trim() ? value : undefined}
           value={value}
+          readOnly={isRefining}
           initial={false}
           animate={{ height: focused ? expandedHeight : COLLAPSED_HEIGHT }}
           transition={{
@@ -530,45 +552,123 @@ function CompactUraianCell({
           }}
           onBlur={() => setFocused(false)}
           onChange={(e) => onUpdateUraian(e.target.value)}
-          onKeyDown={onVerticalKey}
+          onKeyDown={(e) => {
+            if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'r') {
+              e.preventDefault();
+              if (!busy && !isRefining) {
+                onRefineAi(false);
+              }
+              return;
+            }
+            onVerticalKey(e);
+          }}
         />
 
         <AnimatePresence>
-          {focused && (
-            <motion.span
+          {(focused || isRefining) && (
+            <motion.div
               key="uraian-meta"
               className="uraian-expanded-meta"
-              aria-hidden="true"
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 2 }}
               transition={{ duration: 0.16, ease: 'easeOut' }}
             >
-              {matchedPreset ? matchedPreset.label : value.trim() ? 'Uraian kustom' : 'Belum diisi'}
-            </motion.span>
+              <span className="uraian-meta-status">
+                {isRefining
+                  ? 'Merapikan dengan AI…'
+                  : isUnmodifiedAiResult && aiHistory
+                    ? `${wordCount} kata · ${
+                        aiHistory.source === 'ai' ? 'AI' : 'Preset cadangan'
+                      }`
+                    : matchedPreset
+                      ? `${wordCount} kata · Preset`
+                      : wordCount > 0
+                        ? `${wordCount} kata`
+                        : 'Ketik poin lalu klik ✨'}
+              </span>
+
+              {!isRefining && (isUnmodifiedAiResult || canRevertOriginal) && (
+                <span className="uraian-meta-actions">
+                  {isUnmodifiedAiResult && (
+                    <button
+                      type="button"
+                      className="uraian-micro-btn"
+                      title="Buat variasi kalimat baru dari poin asli"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => onRefineAi(true)}
+                    >
+                      <RefreshCw size={10.5} aria-hidden="true" />
+                      <span>Ulang</span>
+                    </button>
+                  )}
+                  {canRevertOriginal && (
+                    <button
+                      type="button"
+                      className="uraian-micro-btn"
+                      title="Kembalikan catatan poin asli sebelum dirapikan"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={onRevertAi}
+                    >
+                      <RotateCcw size={10.5} aria-hidden="true" />
+                      <span>Poin awal</span>
+                    </button>
+                  )}
+                </span>
+              )}
+            </motion.div>
           )}
         </AnimatePresence>
 
-        <motion.button
-          ref={presetBtnRef}
-          type="button"
-          className="btn-preset-inline"
-          aria-expanded={presetOpen}
-          aria-haspopup="menu"
-          aria-label={`Pilih preset uraian untuk ${item.fileName}`}
-          whileTap={tactileTap}
-          onMouseDown={(e) => {
-            // Keep textarea expanded when opening preset while actively editing
-            if (focused) e.preventDefault();
-          }}
-          onClick={() => {
-            onFocusRow();
-            setPresetOpen((prev) => !prev);
-          }}
-        >
-          <Sparkles size={12} aria-hidden="true" />
-          <span>Preset</span>
-        </motion.button>
+        <div className="uraian-inline-actions">
+          <motion.button
+            ref={presetBtnRef}
+            type="button"
+            className={`btn-uraian-icon is-preset ${presetOpen ? 'is-open' : ''}`}
+            disabled={busy || isRefining}
+            aria-expanded={presetOpen}
+            aria-haspopup="menu"
+            aria-label={`Pilih preset uraian untuk ${item.fileName}`}
+            title="Pilih preset uraian"
+            whileTap={tactileTap}
+            onMouseDown={(e) => {
+              if (focused) e.preventDefault();
+            }}
+            onClick={() => {
+              onFocusRow();
+              setPresetOpen((prev) => !prev);
+            }}
+          >
+            <ClipboardList size={14} aria-hidden="true" />
+          </motion.button>
+
+          <motion.button
+            type="button"
+            className={`btn-uraian-icon is-ai ${isRefining ? 'is-loading' : ''}`}
+            disabled={busy || isRefining}
+            aria-label={`Rapikan uraian dengan AI untuk ${item.fileName}`}
+            title={
+              isRefining
+                ? 'Sedang merapikan uraian dengan AI…'
+                : 'Rapikan poin uraian dengan AI (Alt+R)'
+            }
+            whileTap={tactileTap}
+            onMouseDown={(e) => {
+              if (focused) e.preventDefault();
+            }}
+            onClick={() => {
+              onFocusRow();
+              setPresetOpen(false);
+              onRefineAi(false);
+            }}
+          >
+            {isRefining ? (
+              <Loader2 size={14} className="spin-icon" aria-hidden="true" />
+            ) : (
+              <Sparkles size={14} aria-hidden="true" />
+            )}
+          </motion.button>
+        </div>
       </div>
 
       <PortalPopover
@@ -609,6 +709,10 @@ interface VisitSpreadsheetProps {
   onChooseReplacement: (id: string) => void;
   onUpdateItem: (id: string, patch: Partial<BulkPhotoItem>, resolve?: boolean) => void;
   onPresetNotice: (msg: string, tone?: 'success' | 'warning') => void;
+  refiningIds?: Record<string, boolean>;
+  aiHistoryById?: Record<string, UraianAiHistoryEntry>;
+  onRefineUraian: (id: string, regenerate?: boolean) => void;
+  onRevertUraian: (id: string) => void;
   winterEnabled?: boolean;
   theme?: ThemeMode;
   reducedMotion?: boolean;
@@ -631,6 +735,10 @@ export function VisitSpreadsheet({
   onChooseReplacement,
   onUpdateItem,
   onPresetNotice,
+  refiningIds,
+  aiHistoryById,
+  onRefineUraian,
+  onRevertUraian,
   winterEnabled = false,
   theme = 'light',
   reducedMotion = false,
@@ -1080,6 +1188,9 @@ export function VisitSpreadsheet({
                       <CompactUraianCell
                         item={x}
                         rowIndex={rowIndex}
+                        busy={busy}
+                        isRefining={Boolean(refiningIds?.[x.id])}
+                        aiHistory={aiHistoryById?.[x.id]}
                         invalid={showValidation && uraianMissing}
                         describedBy={showValidation && uraianMissing ? missingId : undefined}
                         onFocusRow={() => onFocusRow(x.id)}
@@ -1089,6 +1200,11 @@ export function VisitSpreadsheet({
                             triggerCellFlash(x.id, 'uraian');
                             onPresetNotice(notice);
                           }
+                        }}
+                        onRefineAi={(regenerate) => onRefineUraian(x.id, regenerate)}
+                        onRevertAi={() => {
+                          onRevertUraian(x.id);
+                          triggerCellFlash(x.id, 'uraian');
                         }}
                         onVerticalKey={(e) => handleCellKeyDown(e, rowIndex, 'uraian')}
                       />

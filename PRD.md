@@ -1,6 +1,6 @@
 # PRD — Laper (Laporan Perjadin)
 
-Status: spesifikasi produk aktif · Diperbarui: 2 Desember 2026 (Redesign UX/UI).
+Status: spesifikasi produk aktif · Diperbarui: 5 Desember 2026 (Optimalisasi Uraian AI & Redesign UX/UI).
 
 ## 1. Objektif dan pengguna
 
@@ -13,7 +13,7 @@ Identitas produk: **Laper: Laporan Perjadin Cepat**, favicon dokumen hitam-putih
 ## 2. Batas produk dan acuan
 
 - Aplikasi statis client-side: React 19, TypeScript, Vite, Tailwind CSS 4, lucide-react; docx, JSZip, XLSX dan Turf untuk pengolahan lokal.
-- Foto, spreadsheet, stamping, pencarian wilayah, pembuatan Word/ZIP, dan persiapan cetak tidak dikirim ke backend. Tidak memerlukan API key berbayar.
+- Foto, spreadsheet, stamping, pencarian wilayah, pembuatan Word/ZIP, dan persiapan cetak tidak dikirim ke backend. Fitur opsional perapi teks **Uraian kegiatan dengan AI** menggunakan proxy ringan Cloudflare Worker (`worker/`) yang dilindungi kode akses tim sekali masuk (`laper_ai_access_v1`) dengan rantai fallback Gemini API → Groq → OpenRouter, serta fallback otomatis ke Uraian Preset lokal disertai peringatan bila seluruh penyedia AI tidak tersedia.
 - [DESIGN.md](DESIGN.md) mengatur desain, tema, dan interaksi; [AGENTS.md](AGENTS.md) mengatur pelaksanaan teknis serta verifikasi; [docs/redesign/ADR.md](docs/redesign/ADR.md), [docs/redesign/GLOSSARY.md](docs/redesign/GLOSSARY.md), dan [docs/redesign/BLUEPRINT.md](docs/redesign/BLUEPRINT.md) mencatat keputusan desain redesign.
 - Rencana di `docs/redesign-uiux-plan.md` adalah riwayat audit historis, bukan spesifikasi aktif.
 - Kode alat stamping lama bukan destinasi produk saat ini. Ekspor JPEG mandiri bukan alasan untuk mengembalikan navigasi Geostamp.
@@ -23,7 +23,7 @@ Identitas produk: **Laper: Laporan Perjadin Cepat**, favicon dokumen hitam-putih
 1. Pengguna membuka Laper. Identitas pegawai tersimpan ditampilkan sebagai **Smart Profile Pill** ringkas di header; jika belum diisi, pil menyorot halus agar mudah dilengkapi.
 2. Saat belum ada kunjungan, pengguna disambut **Progressive Canvas** yang bersih: **Inline Session Bar** untuk `Nama Kegiatan` & `Nomor/Tanggal ST` opsional serta satu area unggah/seret gambar atau Excel/CSV. Jenis file dikenali otomatis; drag-and-drop juga aktif di seluruh jendela melalui **Magnetic Drop Overlay**.
 3. Begitu gambar atau Excel/CSV masuk, antarmuka bertransisi ke **Active Spreadsheet Workspace**. Gambar membentuk atau melengkapi kunjungan; spreadsheet dapat membentuk draf terlebih dahulu tanpa foto.
-4. Pengguna melengkapi **3 Isian Utama** per kunjungan langsung di baris Spreadsheet Horizontal: **Tanggal**, **Lokasi**, dan **Uraian Kegiatan** (didukung preset per sel serta pengisian massal **Variasi Otomatis**).
+4. Pengguna melengkapi **3 Isian Utama** per kunjungan langsung di baris Spreadsheet Horizontal: **Tanggal**, **Lokasi**, dan **Uraian Kegiatan** (didukung optimalisasi poin ke narasi formal 80–120 kata dengan **AI**, tombol ikon **Preset** in-cell, serta aksi massal di toolbar seleksi).
 5. Pengguna dapat membuka **Slide-over Drawer** (tertutup secara default) kapan saja untuk memeriksa pratinjau **Foto**, pratinjau **Laporan A4**, atau mengatur **Isian Lanjutan** (Jam, Override Hari, Koordinat, Tujuan Kustom, Switch Photostamp). Semua pratinjau reaktif tanpa tombol Generate/Terapkan.
 6. Pengguna memantau **Progress Bar Kesiapan Live** (dengan aksi **Lompat ke yang belum lengkap** bila masih ada kekurangan), lalu mengekspor lewat **Split Export Button** (1-klik **Unduh Word (.docx)**, atau menu **ZIP Word terpisah** dan **Cetak pilihan**).
 
@@ -35,7 +35,7 @@ Identitas produk: **Laper: Laporan Perjadin Cepat**, favicon dokumen hitam-putih
 - **Spreadsheet Horizontal (Desktop):** Berjalan 100% lebar layar saat drawer tertutup, dengan kolom: Checkbox seleksi, **Dokumentasi** (thumbnail aksi 56×56px, nama file, penanda foto asli bila stempel off), **Tanggal / hari** (input tanggal type-able + nama hari), **Lokasi** (combobox autocomplete wilayah), **Uraian kegiatan** (sel **Compact Auto-Expand** 2 baris default yang melebar saat fokus + tombol preset/variasi cepat in-cell), serta **Status & Aksi** (badge `Siap`/`Lengkapi` + tombol ikon Pratinjau).
   - Navigasi keyboard `Tab` bergerak mulus: `Tanggal baris N` → `Lokasi baris N` → `Uraian baris N` → `Tanggal baris N+1`.
   - **Hanya thumbnail** membuka pemilih/pengganti foto baris itu. Thumbnail kosong bertuliskan **Tambah foto**. Checkbox hanya mengatur seleksi. Tombol ikon Pratinjau atau aksi klik pada header/identitas baris membuka Slide-over Drawer.
-- **Selection Toolbar kontekstual:** Muncul saat ≥1 baris dicentang, memuat jumlah terpilih, aksi utama **Isi uraian serentak (Variasi Otomatis / Preset)**, **Hapus N terpilih** (dengan Undo 5 detik), dan **Batal pilih**.
+- **Selection Toolbar kontekstual:** Muncul saat ≥1 baris dicentang, memuat jumlah terpilih, aksi utama **Rapikan AI (batch)** untuk merapikan poin kunjungan terpilih sekaligus, pemilih sekunder **Preset serentak**, **Hapus N terpilih** (dengan Undo 8 detik), dan **Batal pilih**.
 - **Penghapusan + Undo:** Penghapusan tunggal ada di header Slide-over Drawer; penghapusan massal ada di toolbar seleksi. Setiap penghapusan memunculkan Floating Toast berisi aksi **Urungkan (Undo)** selama 5 detik yang memulihkan kunjungan beserta seluruh metadata dan thumbnail-nya.
 - **Mobile (≤640px):** Spreadsheet otomatis beradaptasi menjadi **Responsive Stacked Cards** vertikal (Header kartu: Checkbox + Thumbnail + Nama file + Status + Pratinjau; Isi kartu: Tanggal/Hari, Lokasi, Uraian tersusun lega ke bawah). Slide-over Drawer tampil layar penuh.
 
@@ -79,7 +79,7 @@ Panel kanan (**Slide-over Drawer**) tertutup secara default agar spreadsheet men
 - Pengaturan stempel tersimpan persisten di localStorage (`laper_stamp_config_v2`) dan diterapkan konsisten ke tab Foto, tab Laporan A4, dokumen Word gabungan, file ZIP, serta dialog Cetak.
 - Mode foto asli menyembunyikan jam/koordinat, tidak mewajibkannya, dan tidak melakukan sampling batas wilayah. Resize/JPEG untuk dokumen tetap diperbolehkan; stempel yang sudah ada tidak dihapus.
 - Preview Foto juga merupakan kontrol untuk mengganti dokumentasi, dapat diakses lewat keyboard.
-- Preset uraian menyediakan variasi narasi per skenario (petugas sesuai SOP, responden ramah, responden kurang ramah/sibuk, pembinaan petugas, kunjungan ulang) serta grup preset dengan variasi otomatis (`dengan variasi`) yang mengisi kunjungan terpilih secara bergiliran dengan konteks yang sama. Preset dapat diakses baik per baris (tombol preset in-cell) maupun massal (selection toolbar).
+- Optimalisasi AI & Preset uraian: Pengguna dapat menuliskan poin singkat hasil pengawasan/pendataan lalu menekan tombol ikon kilau **AI** (`Alt+R`) untuk merekonstruksinya menjadi 1 paragraf formal 80–120 kata secara langsung (dengan opsi *Buat ulang* dan *Kembalikan poin awal*). Bila seluruh penyedia AI tidak siap, sistem otomatis mengisi variasi preset paling relevan disertai toast peringatan kuning. Preset manual tetap tersedia sebagai aksi ikon sekunder per baris, di Detail Lanjutan, maupun secara massal.
 
 ## 7. Lokasi dan tujuan perjalanan
 

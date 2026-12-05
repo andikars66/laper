@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import {
   X,
@@ -13,13 +13,19 @@ import {
   CheckCircle2,
   AlertCircle,
   RotateCcw,
+  RefreshCw,
+  ClipboardList,
+  Sparkles,
+  Loader2,
 } from 'lucide-react';
 import type { BulkPhotoItem, StampStyleDefinition } from '../types';
 import { URAIAN_PRESETS, URAIAN_VARIATION_GROUPS, type PerjadinReportItem } from '../perjadinTypes';
+import { countUraianWords, type UraianAiHistoryEntry } from '../aiUraian';
 import { destination } from '../locationSearch';
 import { getIndonesianDayName } from '../spatial';
 import { DateTimeField, DayField, LocationField, type LocationOption } from './ReportFields';
 import { PerjadinA4Preview } from './PerjadinA4Preview';
+import { PortalPopover } from './PortalPopover';
 import type { DrawerTab } from './VisitSpreadsheet';
 import { drawerSpring, snappySpring, smoothTween, tactileTap } from '../motionPresets';
 
@@ -48,6 +54,10 @@ interface VisitDrawerProps {
   onOpenStampSettings: () => void;
   onUpdate: (patch: Partial<BulkPhotoItem>, resolve?: boolean) => void;
   onPresetNotice: (msg: string) => void;
+  isRefiningUraian?: boolean;
+  uraianAiHistory?: UraianAiHistoryEntry;
+  onRefineUraian?: (regenerate?: boolean) => void;
+  onRevertUraian?: () => void;
   locationOptions: LocationOption[];
   activeStyleDef: StampStyleDefinition;
   photoSrc: string;
@@ -72,6 +82,10 @@ export function VisitDrawer({
   onOpenStampSettings,
   onUpdate,
   onPresetNotice,
+  isRefiningUraian = false,
+  uraianAiHistory,
+  onRefineUraian,
+  onRevertUraian,
   locationOptions,
   activeStyleDef,
   photoSrc,
@@ -83,6 +97,8 @@ export function VisitDrawer({
   const uid = useId();
   const drawerRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const drawerPresetBtnRef = useRef<HTMLButtonElement>(null);
+  const [drawerPresetOpen, setDrawerPresetOpen] = useState(false);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   // Focus close button ONLY when drawer initially opens (never steal focus while typing)
@@ -547,70 +563,202 @@ export function VisitDrawer({
                 </div>
               </div>
 
-              {/* Preset & Uraian */}
+              {/* Uraian Kegiatan + Compact Preset & AI Icon Actions */}
               <div className="drawer-field-group">
-                <label className="field-label-stack">
-                  <span>Preset uraian cepat</span>
-                  <select
-                    value=""
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      if (!val) return;
-                      if (val.startsWith('group:')) {
-                        const groupId = val.replace('group:', '');
-                        const grp = URAIAN_VARIATION_GROUPS.find((g) => g.id === groupId);
-                        if (grp && grp.variations.length) {
-                          const chosen =
-                            grp.variations[Math.floor(Math.random() * grp.variations.length)];
-                          onUpdate({ uraianKegiatan: chosen });
-                          onPresetNotice(`Uraian diisi variasi "${grp.label}".`);
-                        }
-                      } else {
-                        const preset = URAIAN_PRESETS.find((p) => p.id === val);
-                        if (preset) {
-                          onUpdate({ uraianKegiatan: preset.text });
-                          onPresetNotice(`Uraian diisi "${preset.label}".`);
-                        }
-                      }
-                    }}
-                  >
-                    <option value="">Pilih sesuai hasil kunjungan…</option>
-                    <optgroup label="Variasi Otomatis (Pilih Acak)">
-                      {URAIAN_VARIATION_GROUPS.map((g) => (
-                        <option key={g.id} value={`group:${g.id}`}>
-                          {g.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="Pengawasan Lapangan">
-                      {URAIAN_PRESETS.filter((p) => p.category === 'pengawasan').map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="Pendataan Lapangan">
-                      {URAIAN_PRESETS.filter((p) => p.category === 'pendataan').map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                  </select>
-                </label>
+                {(() => {
+                  const uraianVal = item.uraianKegiatan || '';
+                  const wordCount = countUraianWords(uraianVal);
+                  const isUnmodifiedAi = Boolean(
+                    uraianAiHistory && uraianVal.trim() === uraianAiHistory.generatedText.trim()
+                  );
+                  const canRevert = Boolean(
+                    uraianAiHistory && uraianVal.trim() !== uraianAiHistory.originalPoints.trim()
+                  );
 
-                <label className="field-label-stack">
-                  <span>Uraian kegiatan</span>
-                  <textarea
-                    rows={6}
-                    value={item.uraianKegiatan || ''}
-                    placeholder="Tuliskan uraian singkat pelaksanaan kunjungan…"
-                    onChange={(e) => onUpdate({ uraianKegiatan: e.target.value })}
-                  />
-                </label>
-                <p className="field-helper-text">
-                  Perubahan langsung tersinkron ke spreadsheet dan pratinjau A4.
-                </p>
+                  return (
+                    <>
+                      <div className="drawer-uraian-head">
+                        <label htmlFor={`drawer-uraian-${uid}`} className="drawer-uraian-label">
+                          <span>Uraian kegiatan</span>
+                          {wordCount > 0 && (
+                            <span className="drawer-word-badge">
+                              {wordCount} kata
+                              {isUnmodifiedAi && uraianAiHistory
+                                ? uraianAiHistory.source === 'ai'
+                                  ? ' · AI'
+                                  : ' · Preset cadangan'
+                                : ''}
+                            </span>
+                          )}
+                        </label>
+
+                        <div className="drawer-uraian-tools">
+                          <motion.button
+                            ref={drawerPresetBtnRef}
+                            type="button"
+                            className={`btn-uraian-icon is-preset ${drawerPresetOpen ? 'is-open' : ''}`}
+                            disabled={busy || isRefiningUraian}
+                            aria-expanded={drawerPresetOpen}
+                            aria-haspopup="menu"
+                            aria-label="Pilih preset uraian"
+                            title="Pilih preset uraian"
+                            whileTap={tactileTap}
+                            onClick={() => setDrawerPresetOpen((prev) => !prev)}
+                          >
+                            <ClipboardList size={14} aria-hidden="true" />
+                          </motion.button>
+
+                          {onRefineUraian && (
+                            <motion.button
+                              type="button"
+                              className={`btn-uraian-icon is-ai ${isRefiningUraian ? 'is-loading' : ''}`}
+                              disabled={busy || isRefiningUraian}
+                              aria-label="Rapikan uraian dengan AI"
+                              title={
+                                isRefiningUraian
+                                  ? 'Sedang merapikan uraian dengan AI…'
+                                  : 'Rapikan poin uraian dengan AI (Alt+R)'
+                              }
+                              whileTap={tactileTap}
+                              onClick={() => {
+                                setDrawerPresetOpen(false);
+                                onRefineUraian(false);
+                              }}
+                            >
+                              {isRefiningUraian ? (
+                                <Loader2 size={14} className="spin-icon" aria-hidden="true" />
+                              ) : (
+                                <Sparkles size={14} aria-hidden="true" />
+                              )}
+                            </motion.button>
+                          )}
+                        </div>
+                      </div>
+
+                      <PortalPopover
+                        open={drawerPresetOpen}
+                        anchorRef={drawerPresetBtnRef}
+                        onClose={() => setDrawerPresetOpen(false)}
+                        align="end"
+                        minWidth={300}
+                        maxWidth={360}
+                        className="preset-popover"
+                        role="menu"
+                        ariaLabel="Pilih preset uraian kegiatan"
+                      >
+                        <div className="preset-popover-scroll">
+                          <div className="preset-group-heading">Variasi Otomatis (Pilih Acak)</div>
+                          {URAIAN_VARIATION_GROUPS.map((g) => (
+                            <button
+                              key={`group:${g.id}`}
+                              type="button"
+                              role="menuitem"
+                              className="preset-menu-item"
+                              onClick={() => {
+                                const chosen =
+                                  g.variations[Math.floor(Math.random() * g.variations.length)];
+                                onUpdate({ uraianKegiatan: chosen });
+                                onPresetNotice(`Uraian diisi variasi "${g.label}".`);
+                                setDrawerPresetOpen(false);
+                              }}
+                            >
+                              {g.label}
+                            </button>
+                          ))}
+                          <div className="preset-group-heading">Pengawasan Lapangan</div>
+                          {URAIAN_PRESETS.filter((p) => p.category === 'pengawasan').map((p) => (
+                            <button
+                              key={p.id}
+                              type="button"
+                              role="menuitem"
+                              className={`preset-menu-item ${uraianVal === p.text ? 'is-selected' : ''}`}
+                              onClick={() => {
+                                onUpdate({ uraianKegiatan: p.text });
+                                onPresetNotice(`Uraian diisi "${p.label}".`);
+                                setDrawerPresetOpen(false);
+                              }}
+                            >
+                              {p.label}
+                            </button>
+                          ))}
+                          <div className="preset-group-heading">Pendataan Lapangan</div>
+                          {URAIAN_PRESETS.filter((p) => p.category === 'pendataan').map((p) => (
+                            <button
+                              key={p.id}
+                              type="button"
+                              role="menuitem"
+                              className={`preset-menu-item ${uraianVal === p.text ? 'is-selected' : ''}`}
+                              onClick={() => {
+                                onUpdate({ uraianKegiatan: p.text });
+                                onPresetNotice(`Uraian diisi "${p.label}".`);
+                                setDrawerPresetOpen(false);
+                              }}
+                            >
+                              {p.label}
+                            </button>
+                          ))}
+                        </div>
+                      </PortalPopover>
+
+                      <textarea
+                        id={`drawer-uraian-${uid}`}
+                        rows={6}
+                        value={uraianVal}
+                        readOnly={isRefiningUraian}
+                        aria-busy={isRefiningUraian || undefined}
+                        placeholder="Ketik poin singkat hasil kunjungan lalu klik ikon ✨ di atas, atau tulis uraian lengkap…"
+                        onChange={(e) => onUpdate({ uraianKegiatan: e.target.value })}
+                        onKeyDown={(e) => {
+                          if (
+                            e.altKey &&
+                            !e.ctrlKey &&
+                            !e.metaKey &&
+                            e.key.toLowerCase() === 'r' &&
+                            onRefineUraian
+                          ) {
+                            e.preventDefault();
+                            if (!busy && !isRefiningUraian) {
+                              onRefineUraian(false);
+                            }
+                          }
+                        }}
+                      />
+
+                      <div className="drawer-uraian-foot">
+                        <p className="field-helper-text">
+                          {isRefiningUraian
+                            ? 'Sedang menyusun paragraf formal 80–120 kata…'
+                            : 'Tulis poin singkat lalu klik ikon AI untuk merapikan jadi 80–120 kata.'}
+                        </p>
+
+                        {!isRefiningUraian && (isUnmodifiedAi || canRevert) && (
+                          <div className="drawer-uraian-revert-row">
+                            {isUnmodifiedAi && onRefineUraian && (
+                              <button
+                                type="button"
+                                className="btn-link-sm"
+                                onClick={() => onRefineUraian(true)}
+                              >
+                                <RefreshCw size={12} aria-hidden="true" />
+                                <span>Buat variasi lain</span>
+                              </button>
+                            )}
+                            {canRevert && onRevertUraian && (
+                              <button
+                                type="button"
+                                className="btn-link-sm"
+                                onClick={onRevertUraian}
+                              >
+                                <RotateCcw size={12} aria-hidden="true" />
+                                <span>Kembalikan poin awal</span>
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
             </div>
           )}

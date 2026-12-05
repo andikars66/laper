@@ -1,0 +1,20 @@
+name = "laper-ai"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Daftar model per lapis (dipisahkan koma, dicoba berurutan jika model pertama limit/gangguan)
+GEMINI_MODELS = "gemini-3.5-flash-lite,gemini-3.8-flash"
+GROQ_MODELS = "llama-3.3-70b-versatile,llama-3.1-8b-instant"
+OPENROUTER_MODELS = "openrouter/free"
+
+# Tambahan domain kustom (dipisahkan koma).
+# Secara bawaan sudah mengizinkan laper.bpsloteng.web.id, *.vercel.app, *.github.io, dan localhost.
+ALLOWED_ORIGINS = "https://laper.bpsloteng.web.id"
+
+# Catatan: JANGAN taruh secret di file ini.
+# Simpan secret dengan perintah:
+#   npx wrangler secret put TEAM_ACCESS_CODE   (isi: LAPER-AI)
+#   npx wrangler secret put GEMINI_API_KEY
+#   npx wrangler secret put GROQ_API_KEY
+#   npx wrangler secret put OPENROUTER_API_KEY

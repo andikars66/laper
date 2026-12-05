@@ -83,9 +83,9 @@ Urutan vertikal bersih (diawali Skip Link *"Langsung ke daftar kunjungan"*):
 - **Thumbnail Dokumentasi (56×56px):** Hanya thumbnail yang memicu dialog ganti/tambah foto untuk ID baris terkait. Draf tanpa foto menampilkan state placeholder ramah berlabel **Tambah foto**.
 - **Alur Keyboard:** Urutan `Tab` alami menjangkau seluruh kontrol (`Tanggal` → `Lokasi` → `Uraian` → `Preset`), dilengkapi shortcut `Ctrl/Cmd+ArrowDown/ArrowUp` untuk pindah antar-baris pada kolom yang sama. Semua kontrol fokus menggunakan `scroll-margin-top: 120px; scroll-margin-bottom: 96px` (WCAG 2.4.11).
 - **Compact Auto-Expand Cell (Uraian Kegiatan):**
-  - Saat tidak fokus, textarea tampil ringkas (~2 baris) sehingga banyak kunjungan terlihat sekaligus.
-  - Saat difokuskan atau diketik, textarea melebar halus menampilkan teks utuh dengan nyaman.
-  - Tombol `Preset` berlabel singkat di pojok kanan atas sel membuka popover via React Portal (`position: fixed` + auto-flip) agar bebas clipping.
+  - Saat tidak fokus, textarea tampil ringkas (~1–2 baris) sehingga banyak kunjungan terlihat sekaligus.
+  - Saat difokuskan atau diketik, textarea melebar halus menampilkan teks utuh beserta status jumlah kata serta kontrol mikro `Ulang` / `Poin awal` (bila baru dirapikan AI).
+  - Pojok kanan bawah sel memuat 2 tombol ikon intuitif tanpa teks: tombol sekunder `ClipboardList` untuk membuka popover **Preset** via React Portal (`position: fixed` + auto-flip) dan tombol aksen utama `Sparkles` untuk **Rapikan dengan AI** (`Alt+R`, langsung menerapkan hasil 80–120 kata dengan kemampuan Undo).
 - **Status & Aksi:** Pill `Siap` atau `Lengkapi` berdampingan dengan tombol `Pratinjau` (ikon + teks singkat di desktop). Input yang belum lengkap setelah validasi memakai `aria-invalid="true"` dan `aria-describedby`.
 
 ## 6. Slide-over Drawer & kontrol lanjutan
@@ -133,5 +133,6 @@ Semua animasi bersifat fungsional, cepat (`150–260ms`, `cubic-bezier(0.16, 1, 
 | Spreadsheet & Stacked Cards | `src/components/VisitSpreadsheet.tsx`, `src/components/ReportFields.tsx` |
 | Slide-over Drawer | `src/components/VisitDrawer.tsx` |
 | Pengaturan Photostamp | `src/components/PhotostampSettingsModal.tsx` |
+| Optimalisasi AI & Akses Kantor | `src/aiUraian.ts`, `src/components/AiAccessModal.tsx`, `worker/src/index.ts` |
 | Viewer A4 & Cetak | `src/components/PerjadinA4Preview.tsx`, `src/components/PerjadinSheetView.tsx`, `src/printReports.tsx` |
 | Orkestrator Workspace | `src/components/PerjadinWorkspace.tsx` |

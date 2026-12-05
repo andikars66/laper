@@ -1,0 +1,17 @@
+{
+  "name": "laper-ai-worker",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "deploy": "wrangler deploy",
+    "secret:code": "wrangler secret put TEAM_ACCESS_CODE",
+    "secret:gemini": "wrangler secret put GEMINI_API_KEY",
+    "secret:groq": "wrangler secret put GROQ_API_KEY",
+    "secret:openrouter": "wrangler secret put OPENROUTER_API_KEY"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

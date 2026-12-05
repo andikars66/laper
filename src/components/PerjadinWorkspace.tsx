@@ -15,6 +15,7 @@ import {
   ArrowRight,
   UserRound,
   Sparkles,
+  ClipboardList,
   Loader2,
 } from 'lucide-react';
 import { useNotice } from '../useNotice';
@@ -53,6 +54,15 @@ import { MagneticDropOverlay } from './MagneticDropOverlay';
 import { PortalPopover } from './PortalPopover';
 import { ShortcutHelpModal } from './ShortcutHelpModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
+import { AiAccessModal } from './AiAccessModal';
+import {
+  AiAuthRequiredError,
+  loadAiAccessState,
+  refineBatchUraianWithFallback,
+  refineSingleUraianWithFallback,
+  type SavedAiAccess,
+  type UraianAiHistoryEntry,
+} from '../aiUraian';
 import { WinterAtmosphere } from './WinterAtmosphere';
 import { ButtonSnowPuff, ReadinessFrostSparkles } from './WinterAccents';
 import {
@@ -117,6 +127,14 @@ export function PerjadinWorkspace({
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('Foto');
   const [stampSettingsOpen, setStampSettingsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [aiAccess, setAiAccess] = useState<SavedAiAccess | null>(() => loadAiAccessState());
+  const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [aiModalReason, setAiModalReason] = useState<'manual' | 'missing' | 'expired'>('manual');
+  const [pendingAiLabel, setPendingAiLabel] = useState<string | undefined>(undefined);
+  const [refiningIds, setRefiningIds] = useState<Record<string, boolean>>({});
+  const [batchRefining, setBatchRefining] = useState(false);
+  const [aiHistoryById, setAiHistoryById] = useState<Record<string, UraianAiHistoryEntry>>({});
+  const pendingAiContinuationRef = useRef<(() => void) | null>(null);
   const [pendingDeleteIds, setPendingDeleteIds] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [sortState, setSortState] = useState<VisitSortState | null>(null);
@@ -199,12 +217,21 @@ export function PerjadinWorkspace({
     savePerjadinProfile(profile);
   }, [profile]);
 
-  // Keep selected IDs in sync if items are removed
+  // Keep selected IDs and AI history in sync if items are removed
   useEffect(() => {
     const validIds = new Set(bulkItems.map((b) => b.id));
     setSelected((prev) => {
       const next = prev.filter((id) => validIds.has(id));
       return next.length === prev.length ? prev : next;
+    });
+    setAiHistoryById((prev) => {
+      const keys = Object.keys(prev);
+      if (keys.every((k) => validIds.has(k))) return prev;
+      const next: Record<string, UraianAiHistoryEntry> = {};
+      keys.forEach((k) => {
+        if (validIds.has(k)) next[k] = prev[k];
+      });
+      return next;
     });
     if (bulkItems.length === 0) {
       setDrawerOpen(false);
@@ -1065,6 +1092,7 @@ export function PerjadinWorkspace({
       // 1. Toggle Shortcut Help Modal: Ctrl/Cmd + / (anywhere) or ? (outside text inputs)
       if (
         !pendingDeleteIds.length &&
+        !aiModalOpen &&
         ((mod && !e.altKey && (e.key === '/' || e.code === 'Slash')) ||
           (!mod && !e.altKey && e.key === '?' && !inText && !stampSettingsOpen))
       ) {
@@ -1073,7 +1101,7 @@ export function PerjadinWorkspace({
         return;
       }
 
-      if (shortcutsOpen || stampSettingsOpen || pendingDeleteIds.length > 0) return;
+      if (shortcutsOpen || stampSettingsOpen || aiModalOpen || pendingDeleteIds.length > 0) return;
 
       // 2. Undo delete buffer: Ctrl/Cmd + Z (outside text inputs)
       if (mod && !e.shiftKey && !e.altKey && key === 'z') {
@@ -1214,6 +1242,7 @@ export function PerjadinWorkspace({
   }, [
     shortcutsOpen,
     stampSettingsOpen,
+    aiModalOpen,
     pendingDeleteIds.length,
     triggerAction,
     bulkItems,
@@ -1231,6 +1260,292 @@ export function PerjadinWorkspace({
     profileOpen,
     importMenuOpen,
     exportMenuOpen,
+  ]);
+
+  const handleRevertUraian = useCallback(
+    (id: string, explicitPoints?: string) => {
+      const points = explicitPoints ?? aiHistoryById[id]?.originalPoints;
+      if (points === undefined) return;
+      onUpdateBulkItem?.(id, { uraianKegiatan: points });
+      setAiHistoryById((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      setMessage('Catatan poin awal dikembalikan.', 'success');
+    },
+    [aiHistoryById, onUpdateBulkItem, setMessage]
+  );
+
+  const promptAiAccess = useCallback(
+    (reason: 'manual' | 'missing' | 'expired', label?: string, continuation?: () => void) => {
+      pendingAiContinuationRef.current = continuation || null;
+      setPendingAiLabel(label);
+      setAiModalReason(reason);
+      setAiModalOpen(true);
+    },
+    []
+  );
+
+  const handleRefineSingleUraian = useCallback(
+    async (id: string, regenerate = false) => {
+      const item = bulkItems.find((x) => x.id === id);
+      if (!item || refiningIds[id]) return;
+
+      const existingHistory = aiHistoryById[id];
+      const currentText = (item.uraianKegiatan || '').trim();
+      const isSameAsGenerated =
+        Boolean(existingHistory) &&
+        currentText === (existingHistory?.generatedText || '').trim();
+
+      const sourcePoints =
+        (regenerate || isSameAsGenerated) && existingHistory
+          ? existingHistory.originalPoints.trim()
+          : currentText;
+
+      if (sourcePoints.length < 4) {
+        const rowIdx = bulkItems.findIndex((x) => x.id === id);
+        if (!drawerOpen && rowIdx >= 0) {
+          const el = document.querySelector<HTMLElement>(`[data-table-input="uraian-${rowIdx}"]`);
+          el?.focus();
+        }
+        setMessage(
+          'Ketik poin singkat hasil kunjungan terlebih dahulu sebelum dirapikan AI.',
+          'warning'
+        );
+        return;
+      }
+
+      const savedAccess = loadAiAccessState();
+      if (!savedAccess) {
+        promptAiAccess('missing', `Rapikan uraian ${item.fileName}`, () => {
+          void handleRefineSingleUraian(id, regenerate);
+        });
+        return;
+      }
+
+      const nextSeed =
+        (regenerate || isSameAsGenerated) && existingHistory
+          ? existingHistory.variationSeed + 1
+          : 0;
+
+      setRefiningIds((prev) => ({ ...prev, [id]: true }));
+      try {
+        const outcome = await refineSingleUraianWithFallback({
+          points: sourcePoints,
+          activityName: (item.namaKegiatanPerjadin || profile.namaKegiatan || '').trim(),
+          location: (destination(item) || item.locationInput || '').trim(),
+          dateStr: item.dateStr,
+          variationSeed: nextSeed,
+        });
+
+        onUpdateBulkItem?.(id, { uraianKegiatan: outcome.uraian });
+        setAiHistoryById((prev) => ({
+          ...prev,
+          [id]: {
+            originalPoints: sourcePoints,
+            generatedText: outcome.uraian,
+            source: outcome.source,
+            presetGroupLabel: outcome.presetGroupLabel,
+            variationSeed: nextSeed,
+          },
+        }));
+
+        if (outcome.source === 'ai') {
+          setMessage(`Uraian dirapikan dengan AI (${outcome.wordCount} kata).`, 'success', {
+            actionLabel: 'Urungkan',
+            onAction: () => handleRevertUraian(id, sourcePoints),
+          });
+        } else {
+          setMessage(
+            `Layanan AI sedang tidak tersedia. Uraian diisi preset "${
+              outcome.presetGroupLabel || 'Standar'
+            }".`,
+            'warning',
+            {
+              actionLabel: 'Urungkan',
+              onAction: () => handleRevertUraian(id, sourcePoints),
+            }
+          );
+        }
+      } catch (err) {
+        if (err instanceof AiAuthRequiredError) {
+          setAiAccess(null);
+          promptAiAccess(err.reason, `Rapikan uraian ${item.fileName}`, () => {
+            void handleRefineSingleUraian(id, regenerate);
+          });
+          return;
+        }
+        setMessage(
+          err instanceof Error ? err.message : 'Gagal merapikan uraian.',
+          'error'
+        );
+      } finally {
+        setRefiningIds((prev) => {
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        });
+      }
+    },
+    [
+      bulkItems,
+      refiningIds,
+      aiHistoryById,
+      drawerOpen,
+      profile.namaKegiatan,
+      onUpdateBulkItem,
+      setMessage,
+      handleRevertUraian,
+      promptAiAccess,
+    ]
+  );
+
+  const handleRefineBatchSelected = useCallback(async () => {
+    if (!selected.length || batchRefining) return;
+    const chosen = bulkItems.filter((x) => selected.includes(x.id));
+    if (!chosen.length) return;
+
+    const prepared = chosen
+      .map((item) => {
+        const hist = aiHistoryById[item.id];
+        const curr = (item.uraianKegiatan || '').trim();
+        const points =
+          hist && curr === hist.generatedText.trim() ? hist.originalPoints.trim() : curr;
+        return { item, points, prevText: item.uraianKegiatan || '' };
+      })
+      .filter((entry) => entry.points.length >= 4);
+
+    const skippedEmptyCount = chosen.length - prepared.length;
+
+    if (!prepared.length) {
+      setMessage(
+        'Ketik poin singkat pada kunjungan terpilih terlebih dahulu sebelum merapikan dengan AI.',
+        'warning'
+      );
+      return;
+    }
+
+    const savedAccess = loadAiAccessState();
+    if (!savedAccess) {
+      promptAiAccess('missing', `Rapikan ${prepared.length} uraian terpilih`, () => {
+        void handleRefineBatchSelected();
+      });
+      return;
+    }
+
+    setBatchRefining(true);
+    setRefiningIds((prev) => {
+      const next = { ...prev };
+      prepared.forEach((p) => {
+        next[p.item.id] = true;
+      });
+      return next;
+    });
+
+    try {
+      const CHUNK_SIZE = 12;
+      let usedFallback = false;
+      const historyPatch: Record<string, UraianAiHistoryEntry> = {};
+
+      for (let offset = 0; offset < prepared.length; offset += CHUNK_SIZE) {
+        const chunk = prepared.slice(offset, offset + CHUNK_SIZE);
+        const batchOut = await refineBatchUraianWithFallback(
+          chunk.map((c) => ({
+            id: c.item.id,
+            points: c.points,
+            activityName: (c.item.namaKegiatanPerjadin || profile.namaKegiatan || '').trim(),
+            location: (destination(c.item) || c.item.locationInput || '').trim(),
+            dateStr: c.item.dateStr,
+          }))
+        );
+
+        if (batchOut.source === 'preset-fallback') {
+          usedFallback = true;
+        }
+
+        const resultMap = new Map(batchOut.results.map((r) => [r.id, r]));
+        chunk.forEach((c) => {
+          const res = resultMap.get(c.item.id);
+          if (!res) return;
+          onUpdateBulkItem?.(c.item.id, { uraianKegiatan: res.uraian });
+          historyPatch[c.item.id] = {
+            originalPoints: c.points,
+            generatedText: res.uraian,
+            source: batchOut.source,
+            presetGroupLabel: res.presetGroupLabel,
+            variationSeed: (aiHistoryById[c.item.id]?.variationSeed || 0) + 1,
+          };
+        });
+      }
+
+      setAiHistoryById((prev) => ({ ...prev, ...historyPatch }));
+
+      const revertBatch = () => {
+        prepared.forEach((p) => {
+          onUpdateBulkItem?.(p.item.id, { uraianKegiatan: p.points });
+        });
+        setAiHistoryById((prev) => {
+          const next = { ...prev };
+          prepared.forEach((p) => {
+            delete next[p.item.id];
+          });
+          return next;
+        });
+        setMessage(`Catatan poin awal untuk ${prepared.length} laporan dikembalikan.`, 'success');
+      };
+
+      const skipNote = skippedEmptyCount > 0 ? ` (${skippedEmptyCount} baris kosong dilewati)` : '';
+      if (usedFallback) {
+        setMessage(
+          `Layanan AI sedang tidak tersedia. ${prepared.length} uraian diisi menggunakan preset cadangan${skipNote}.`,
+          'warning',
+          {
+            actionLabel: 'Urungkan',
+            onAction: revertBatch,
+          }
+        );
+      } else {
+        setMessage(
+          `${prepared.length} uraian kunjungan berhasil dirapikan dengan AI${skipNote}.`,
+          'success',
+          {
+            actionLabel: 'Urungkan',
+            onAction: revertBatch,
+          }
+        );
+      }
+    } catch (err) {
+      if (err instanceof AiAuthRequiredError) {
+        setAiAccess(null);
+        promptAiAccess(err.reason, `Rapikan ${prepared.length} uraian terpilih`, () => {
+          void handleRefineBatchSelected();
+        });
+        return;
+      }
+      setMessage(
+        err instanceof Error ? err.message : 'Gagal merapikan uraian terpilih.',
+        'error'
+      );
+    } finally {
+      setBatchRefining(false);
+      setRefiningIds((prev) => {
+        const next = { ...prev };
+        prepared.forEach((p) => {
+          delete next[p.item.id];
+        });
+        return next;
+      });
+    }
+  }, [
+    selected,
+    batchRefining,
+    bulkItems,
+    aiHistoryById,
+    profile.namaKegiatan,
+    onUpdateBulkItem,
+    setMessage,
+    promptAiAccess,
   ]);
 
   const applyBulkUraian = (val: string) => {
@@ -1342,6 +1657,8 @@ export function PerjadinWorkspace({
         onToggleProfile={setProfileOpen}
         onOpenStampSettings={() => setStampSettingsOpen(true)}
         stampSummary={`${activeStyleDef.name} · ${activeStampPresetName}`}
+        onOpenAiAccess={() => promptAiAccess('manual')}
+        aiAccessActive={Boolean(aiAccess)}
         onOpenShortcuts={() => setShortcutsOpen(true)}
         theme={theme}
         onToggleTheme={toggleTheme}
@@ -1688,35 +2005,54 @@ export function PerjadinWorkspace({
                     </div>
 
                     <div className="selection-bulk-uraian">
-                      <Sparkles size={15} className="selection-sparkle" aria-hidden="true" />
-                      <select
-                        aria-label="Isi uraian serentak untuk laporan terpilih"
-                        value=""
-                        onChange={(e) => applyBulkUraian(e.target.value)}
+                      <motion.button
+                        type="button"
+                        className="btn-selection-ai"
+                        disabled={busy || batchRefining}
+                        whileTap={tactileTap}
+                        title="Rapikan poin pada seluruh kunjungan terpilih dengan AI (80–120 kata)"
+                        onClick={() => void handleRefineBatchSelected()}
                       >
-                        <option value="">Isi uraian serentak (Variasi Otomatis / Preset)…</option>
-                        <optgroup label="Variasi Otomatis (Konteks Sama, Narasi Berbeda)">
-                          {URAIAN_VARIATION_GROUPS.map((g) => (
-                            <option key={g.id} value={`group:${g.id}`}>
-                              {g.label}
-                            </option>
-                          ))}
-                        </optgroup>
-                        <optgroup label="Pengawasan Lapangan">
-                          {URAIAN_PRESETS.filter((p) => p.category === 'pengawasan').map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.label}
-                            </option>
-                          ))}
-                        </optgroup>
-                        <optgroup label="Pendataan Lapangan">
-                          {URAIAN_PRESETS.filter((p) => p.category === 'pendataan').map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.label}
-                            </option>
-                          ))}
-                        </optgroup>
-                      </select>
+                        {batchRefining ? (
+                          <Loader2 size={14} className="spin-icon" aria-hidden="true" />
+                        ) : (
+                          <Sparkles size={14} aria-hidden="true" />
+                        )}
+                        <span>Rapikan AI ({selected.length})</span>
+                      </motion.button>
+
+                      <div className="selection-preset-wrap">
+                        <ClipboardList size={14} className="selection-preset-icon" aria-hidden="true" />
+                        <select
+                          aria-label="Isi uraian serentak dengan preset untuk laporan terpilih"
+                          value=""
+                          disabled={busy || batchRefining}
+                          onChange={(e) => applyBulkUraian(e.target.value)}
+                        >
+                          <option value="">Preset serentak…</option>
+                          <optgroup label="Variasi Otomatis (Konteks Sama, Narasi Berbeda)">
+                            {URAIAN_VARIATION_GROUPS.map((g) => (
+                              <option key={g.id} value={`group:${g.id}`}>
+                                {g.label}
+                              </option>
+                            ))}
+                          </optgroup>
+                          <optgroup label="Pengawasan Lapangan">
+                            {URAIAN_PRESETS.filter((p) => p.category === 'pengawasan').map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.label}
+                              </option>
+                            ))}
+                          </optgroup>
+                          <optgroup label="Pendataan Lapangan">
+                            {URAIAN_PRESETS.filter((p) => p.category === 'pendataan').map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.label}
+                              </option>
+                            ))}
+                          </optgroup>
+                        </select>
+                      </div>
                     </div>
 
                     <div className="selection-actions">
@@ -1770,6 +2106,10 @@ export function PerjadinWorkspace({
                 onChooseReplacement={chooseReplacement}
                 onUpdateItem={(id, patch, resolve) => onUpdateBulkItem?.(id, patch, resolve)}
                 onPresetNotice={(msg, tone = 'success') => setMessage(msg, tone)}
+                refiningIds={refiningIds}
+                aiHistoryById={aiHistoryById}
+                onRefineUraian={(id, regenerate) => void handleRefineSingleUraian(id, regenerate)}
+                onRevertUraian={(id) => handleRevertUraian(id)}
                 winterEnabled={isWinter}
                 theme={theme}
                 reducedMotion={reducedMotion}
@@ -1839,6 +2179,10 @@ export function PerjadinWorkspace({
         onOpenStampSettings={() => setStampSettingsOpen(true)}
         onUpdate={(patch, resolve) => active && onUpdateBulkItem?.(active.id, patch, resolve)}
         onPresetNotice={(msg) => setMessage(msg, 'success')}
+        isRefiningUraian={Boolean(active && refiningIds[active.id])}
+        uraianAiHistory={active ? aiHistoryById[active.id] : undefined}
+        onRefineUraian={(regenerate) => active && void handleRefineSingleUraian(active.id, regenerate)}
+        onRevertUraian={() => active && handleRevertUraian(active.id)}
         locationOptions={locationOptions}
         activeStyleDef={activeStyleDef}
         photoSrc={photoSrc}
@@ -1866,6 +2210,35 @@ export function PerjadinWorkspace({
 
       {/* Keyboard Shortcuts Help Modal */}
       <ShortcutHelpModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+
+      {/* Team AI Access Code Modal */}
+      <AiAccessModal
+        open={aiModalOpen}
+        access={aiAccess}
+        reason={aiModalReason}
+        pendingActionLabel={pendingAiLabel}
+        onClose={() => {
+          setAiModalOpen(false);
+          pendingAiContinuationRef.current = null;
+          setPendingAiLabel(undefined);
+        }}
+        onVerified={(verified) => {
+          setAiAccess(verified);
+          setAiModalOpen(false);
+          const cont = pendingAiContinuationRef.current;
+          pendingAiContinuationRef.current = null;
+          setPendingAiLabel(undefined);
+          if (cont) {
+            cont();
+          } else {
+            setMessage('Akses AI kantor aktif dan tersimpan di perangkat ini.', 'success');
+          }
+        }}
+        onRevoked={() => {
+          setAiAccess(null);
+          setMessage('Kode akses AI telah dihapus dari perangkat ini.', 'warning');
+        }}
+      />
 
       {/* Styled Delete Confirmation Modal */}
       <ConfirmDeleteModal

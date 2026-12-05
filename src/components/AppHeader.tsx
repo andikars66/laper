@@ -6,6 +6,7 @@ import {
   Settings,
   SlidersHorizontal,
   Snowflake,
+  Sparkles,
   Sun,
   UserCheck,
   AlertCircle,
@@ -24,6 +25,8 @@ interface AppHeaderProps {
   onToggleProfile: (open: boolean) => void;
   onOpenStampSettings: () => void;
   stampSummary?: string;
+  onOpenAiAccess?: () => void;
+  aiAccessActive?: boolean;
   onOpenShortcuts?: () => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
@@ -49,6 +52,8 @@ export function AppHeader({
   onToggleProfile,
   onOpenStampSettings,
   stampSummary,
+  onOpenAiAccess,
+  aiAccessActive = false,
   onOpenShortcuts,
   theme,
   onToggleTheme,
@@ -204,9 +209,36 @@ export function AppHeader({
             >
               <div className="settings-popover-header">
                 <h2>Setelan</h2>
-                <p>Atur photostamp dan tampilan aplikasi.</p>
+                <p>Atur photostamp, akses AI, dan tampilan aplikasi.</p>
               </div>
               <div className="settings-popover-body">
+                {onOpenAiAccess && (
+                  <button
+                    type="button"
+                    className="settings-item-btn"
+                    onClick={() => {
+                      setSettingsOpen(false);
+                      onOpenAiAccess();
+                    }}
+                  >
+                    <span
+                      className={`settings-item-icon ${aiAccessActive ? 'is-ai-active' : ''}`}
+                      aria-hidden="true"
+                    >
+                      <Sparkles size={16} />
+                    </span>
+                    <span className="settings-item-copy">
+                      <strong>Akses AI Kantor</strong>
+                      <span>
+                        {aiAccessActive
+                          ? 'Aktif di perangkat ini · Kelola kode'
+                          : 'Masukkan kode akses sekali saja'}
+                      </span>
+                    </span>
+                    <ChevronRight size={16} className="settings-item-chevron" aria-hidden="true" />
+                  </button>
+                )}
+
                 <button
                   type="button"
                   className="settings-item-btn"

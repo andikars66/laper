@@ -35,6 +35,7 @@ export function ShortcutHelpModal({ open, onClose }: ShortcutHelpModalProps) {
         { keys: [mod, 'Enter'], label: 'Pindah ke baris berikutnya', note: '+ Shift untuk baris atas' },
         { keys: [mod, '↑ / ↓'], label: 'Lompat vertikal pada kolom sama' },
         { keys: ['Alt', 'J'], label: 'Smart Jump ke field belum lengkap' },
+        { keys: ['Alt', 'R'], label: 'Rapikan poin uraian dengan AI', note: 'Di sel Uraian kegiatan' },
         { keys: [mod, 'D'], label: 'Fill Down dari baris tepat di atasnya', note: 'Di sel Tanggal, Lokasi, Uraian' },
         { keys: ['Esc'], label: 'Keluar input / batal pilih semua' },
       ],

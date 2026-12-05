@@ -1,0 +1,7 @@
+# Salin file ini menjadi .dev.vars untuk pengujian lokal (npx wrangler dev)
+# File .dev.vars diabaikan oleh Git (.gitignore)
+
+TEAM_ACCESS_CODE=LAPER-AI
+GEMINI_API_KEY=isi_gemini_api_key_disini
+GROQ_API_KEY=isi_groq_api_key_disini
+OPENROUTER_API_KEY=isi_openrouter_api_key_disini

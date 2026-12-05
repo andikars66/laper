@@ -34,3 +34,10 @@ peta_sls_20260202.geojson
 # Local review / taste skill cache
 .taste-skill/
 
+# Cloudflare Worker local secrets & build artifacts
+worker/.dev.vars
+worker/.wrangler/
+worker/node_modules/
+.env.local
+.env.*.local
+

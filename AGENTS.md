@@ -1,6 +1,6 @@
 # AGENTS.md — Laper
 
-Pedoman implementasi, modifikasi dan perawatan Laper: Laporan Perjadin Cepat. Diperbarui 2 Desember 2026 (Redesign UX/UI).
+Pedoman implementasi, modifikasi dan perawatan Laper: Laporan Perjadin Cepat. Diperbarui 5 Desember 2026 (Optimalisasi Uraian AI & Redesign UX/UI).
 
 ## 1. Acuan dan cara kerja
 
@@ -12,8 +12,9 @@ Pedoman implementasi, modifikasi dan perawatan Laper: Laporan Perjadin Cepat. Di
 ## 2. Arsitektur wajib
 
 - Semua parsing, pencarian, stamping, Word/ZIP dan persiapan print berjalan di browser. Dilarang menambahkan backend Express/FastAPI/Django/Flask atau layanan generate dokumen/headless browser server.
+- Pengecualian terkendali: fitur opsional **Optimalisasi Uraian AI** memakai satu proxy serverless ringan **Cloudflare Worker** (`worker/`) khusus teks uraian (dilindungi kode akses kantor via token HMAC-SHA256 dan fallback 3 lapis: Gemini API → Groq → OpenRouter, lalu fallback lokal ke Uraian Preset bila seluruh AI tidak tersedia). API key LLM dan kode akses wajib disimpan di Cloudflare Secrets, tidak boleh ditanam di bundle frontend.
 - Node/Vite untuk build dan pengembangan lokal diperbolehkan; bukan backend aplikasi yang dikirim ke pengguna.
-- Jangan mengirim foto/spreadsheet ke server atau menambahkan API key berbayar.
+- Jangan pernah mengirim foto atau file spreadsheet ke server.
 - Jangan memuat raw `peta_sls_20260202.geojson` (~23MB) ke bundle/frontend. Data preparation boleh memakai Python/GeoPandas; keluarkan hierarki ringkas serta batas per kecamatan yang lazy-loaded.
 
 ## 3. Kontrak produk dan UX redesign yang harus dijaga
@@ -21,7 +22,7 @@ Pedoman implementasi, modifikasi dan perawatan Laper: Laporan Perjadin Cepat. Di
 - Satu laporan = satu kunjungan = satu hari = satu foto; satu laporan dapat berlanjut ke beberapa halaman A4. Draf boleh belum punya foto.
 - Halaman awal menggunakan **Progressive Canvas** (0 data) yang bertransisi ke **Active Spreadsheet Workspace** (≥1 data). Nama tab `Laper: Laporan Perjadin Cepat`, favicon dari `public/favicon.svg`. Tidak ada navigasi Geostamp Satuan/Massal.
 - Pisahkan **Identitas Pelaksana** (Nama, Jabatan, Asal Satker via **Smart Profile Pill** di header) dari **Konteks Kegiatan / ST** (Nama Kegiatan, Nomor ST, Tanggal ST via **Inline Session Bar** 1-baris langsung ketik).
-- **Spreadsheet Horizontal** (desktop) memakai lebar penuh dengan 3 Isian Utama dapat langsung diisi (`Tanggal / hari`, `Lokasi`, `Uraian kegiatan` Compact Auto-Expand + tombol preset in-cell) dan alur `Tab` berurutan. Di HP (`≤640px`), beradaptasi menjadi **Responsive Stacked Cards**.
+- **Spreadsheet Horizontal** (desktop) memakai lebar penuh dengan 3 Isian Utama dapat langsung diisi (`Tanggal / hari`, `Lokasi`, `Uraian kegiatan` Compact Auto-Expand + 2 tombol ikon in-cell tanpa teks: ikon daftar untuk `Preset` sekunder dan ikon kilau `AI` utama, serta shortcut `Alt+R`) dan alur `Tab` berurutan. Di HP (`≤640px`), beradaptasi menjadi **Responsive Stacked Cards**.
 - **Slide-over Drawer** (kanan) tertutup secara default dan meluncur di atas sisi kanan tanpa menyempitkan kolom spreadsheet; memuat tab `Foto`, `Laporan A4`, `Detail Lanjutan`, dan navigasi `Sebelumnya/Berikutnya`.
 - Hanya thumbnail dokumentasi membuka pemilih foto baris itu; checkbox khusus seleksi; tombol Pratinjau membuka drawer pada baris terkait. Target penggantian dicatat sebelum pemilih terbuka.
 - Pencocokan foto: reservasi nama aktual/harapan Excel dahulu; fallback ke kunjungan aktif maksimal sekali per batch; sisanya baris baru. Jangan menimpa berulang atau menghapus metadata saat ganti foto. Bersihkan resource lama.
@@ -36,7 +37,7 @@ Pedoman implementasi, modifikasi dan perawatan Laper: Laporan Perjadin Cepat. Di
 - Draf dapat diedit/preview, tetapi ekspor dan cetak memerlukan foto. Pemasangan foto mempertahankan ID, hari/tanggal/jam, lokasi, tujuan, uraian, profil/ST dan switch.
 - Pemetaan metadata spreadsheet ke baris yang sudah ada perlu dapat diperiksa. Jangan diam-diam memakai urutan saat nama tidak cocok/ambigu; pemetaan urutan harus eksplisit.
 - Hasil async tidak boleh menimpa pilihan lokasi atau edit yang lebih baru. Nonaktifkan hasil spasial lama selama resolusi lokasi baru berlangsung.
-- Profil, konteks ST terakhir, tema (`laper_theme`), mode dekorasi musim dingin (`laper_atmosphere_mode`, default `'winter'`), dan konfigurasi photostamp (`laper_stamp_config_v2`) disimpan di `localStorage`. Tanggal default lokal hari ini, waktu 09–15 dengan menit/detik acak; jangan menimpa nilai manual/impor.
+- Profil, konteks ST terakhir, tema (`laper_theme`), mode dekorasi musim dingin (`laper_atmosphere_mode`, default `'winter'`), konfigurasi photostamp (`laper_stamp_config_v2`), dan sesi akses AI kantor (`laper_ai_access_v1`) disimpan di `localStorage`. Tanggal default lokal hari ini, waktu 09–15 dengan menit/detik acak; jangan menimpa nilai manual/impor.
 
 ## 5. Lokasi dan koordinat
 
