@@ -10,6 +10,7 @@ interface SessionContextBarProps {
   profile: PerjadinProfile;
   onChangeProfile: (next: PerjadinProfile) => void;
   activityInputRef?: React.RefObject<HTMLInputElement | null>;
+  onTabToFirstRow?: () => boolean;
   highlightActivity?: boolean;
   compact?: boolean;
   anticipating?: boolean;
@@ -38,6 +39,7 @@ export function SessionContextBar({
   profile,
   onChangeProfile,
   activityInputRef,
+  onTabToFirstRow,
   highlightActivity = false,
   compact = false,
   anticipating = false,
@@ -237,6 +239,18 @@ export function SessionContextBar({
           value={profile.tanggalST || ''}
           placeholder="Mis. 2 Des 2026"
           onChange={(e) => onChangeProfile({ ...profile, tanggalST: e.target.value })}
+          onKeyDown={(e) => {
+            if (
+              e.key === 'Tab' &&
+              !e.shiftKey &&
+              !e.altKey &&
+              !e.ctrlKey &&
+              !e.metaKey &&
+              onTabToFirstRow?.()
+            ) {
+              e.preventDefault();
+            }
+          }}
         />
       </div>
     </motion.section>

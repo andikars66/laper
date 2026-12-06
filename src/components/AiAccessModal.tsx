@@ -2,20 +2,17 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   CheckCircle2,
+  Eye,
+  EyeOff,
   KeyRound,
   Loader2,
   LogOut,
   RefreshCw,
-  Server,
   Sparkles,
   X,
 } from 'lucide-react';
 import {
   clearAiAccessState,
-  getBuildWorkerUrl,
-  getCustomWorkerUrl,
-  resolveAiWorkerUrl,
-  saveCustomWorkerUrl,
   verifyTeamAccessCode,
   type SavedAiAccess,
 } from '../aiUraian';
@@ -25,7 +22,7 @@ interface AiAccessModalProps {
   open: boolean;
   access: SavedAiAccess | null;
   reason?: 'manual' | 'missing' | 'expired';
-  pendingActionLabel?: string;
+  hasPendingAction?: boolean;
   onClose: () => void;
   onVerified: (next: SavedAiAccess) => void;
   onRevoked: () => void;
@@ -35,7 +32,7 @@ export function AiAccessModal({
   open,
   access,
   reason = 'manual',
-  pendingActionLabel,
+  hasPendingAction = false,
   onClose,
   onVerified,
   onRevoked,
@@ -47,25 +44,18 @@ export function AiAccessModal({
   const returnFocusRef = useRef<HTMLElement | null>(null);
 
   const [code, setCode] = useState('');
+  const [showCode, setShowCode] = useState(false);
   const [changingCode, setChangingCode] = useState(false);
-  const [showEndpointInput, setShowEndpointInput] = useState(false);
-  const [workerUrl, setWorkerUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-
-  const buildUrl = getBuildWorkerUrl();
-  const effectiveUrl = resolveAiWorkerUrl();
-  const needsWorkerUrlSetup = !effectiveUrl;
 
   useEffect(() => {
     if (!open) return;
     setCode('');
+    setShowCode(false);
     setErrorMsg('');
     setSubmitting(false);
     setChangingCode(false);
-    const savedCustom = getCustomWorkerUrl();
-    setWorkerUrl(savedCustom || buildUrl || '');
-    setShowEndpointInput(!effectiveUrl || Boolean(savedCustom));
 
     returnFocusRef.current = document.activeElement as HTMLElement | null;
     const raf = window.requestAnimationFrame(() => {
@@ -110,7 +100,7 @@ export function AiAccessModal({
         window.requestAnimationFrame(() => prev.focus());
       }
     };
-  }, [open, access, reason, buildUrl, effectiveUrl]);
+  }, [open, access, reason]);
 
   const showForm = !access || changingCode || reason === 'expired';
 
@@ -120,8 +110,7 @@ export function AiAccessModal({
     setErrorMsg('');
     setSubmitting(true);
     try {
-      const override = showEndpointInput ? workerUrl.trim() : undefined;
-      const verified = await verifyTeamAccessCode(code, override);
+      const verified = await verifyTeamAccessCode(code);
       onVerified(verified);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal memverifikasi kode akses.');
@@ -177,17 +166,17 @@ export function AiAccessModal({
               <div className="confirm-modal-heading">
                 <h2 id={`ai-access-title-${uid}`}>
                   {reason === 'expired'
-                    ? 'Kode Akses Kantor Diperbarui'
+                    ? 'Kode Akses Diperbarui'
                     : showForm
-                      ? 'Aktifkan Fitur AI Kantor'
-                      : 'Akses AI Kantor'}
+                      ? 'Kode Akses AI'
+                      : 'Akses AI'}
                 </h2>
                 <p id={`ai-access-desc-${uid}`}>
                   {reason === 'expired'
-                    ? 'Kode akses sebelumnya sudah tidak berlaku. Masukkan kode terbaru dari kantor.'
+                    ? 'Kode lama sudah tidak berlaku. Masukkan kode terbaru.'
                     : showForm
-                      ? 'Masukkan kode akses kantor satu kali agar dapat merapikan poin uraian dengan AI di perangkat ini.'
-                      : 'Perangkat ini sudah terhubung dengan layanan perapi uraian AI kantor.'}
+                      ? 'Diperlukan untuk fitur Rapikan Uraian otomatis. Masukkan kode sekali saja.'
+                      : 'Fitur Rapikan Uraian aktif di browser ini.'}
                 </p>
               </div>
               <button
@@ -205,26 +194,19 @@ export function AiAccessModal({
             {showForm ? (
               <form onSubmit={handleSubmit}>
                 <div className="confirm-modal-preview ai-access-body">
-                  {pendingActionLabel && (
-                    <div className="ai-pending-banner">
-                      <Sparkles size={14} aria-hidden="true" />
-                      <span>Setelah aktif, otomatis melanjutkan: {pendingActionLabel}</span>
-                    </div>
-                  )}
-
                   <label className="field-label-stack">
                     <span>
-                      Kode akses kantor <strong className="req-mark">*</strong>
+                      Kode akses <strong className="req-mark">*</strong>
                     </span>
                     <div className="ai-code-input-wrap">
                       <KeyRound size={15} className="ai-code-input-icon" aria-hidden="true" />
                       <input
                         ref={codeInputRef}
-                        type="password"
+                        type={showCode ? 'text' : 'password'}
                         autoComplete="off"
                         autoCapitalize="characters"
                         spellCheck={false}
-                        placeholder="Masukkan kode akses…"
+                        placeholder="Masukkan kode akses"
                         value={code}
                         disabled={submitting}
                         aria-invalid={Boolean(errorMsg) || undefined}
@@ -233,43 +215,25 @@ export function AiAccessModal({
                           if (errorMsg) setErrorMsg('');
                         }}
                       />
+                      <button
+                        type="button"
+                        className="ai-code-toggle-btn"
+                        aria-label={showCode ? 'Sembunyikan kode akses' : 'Tampilkan kode akses'}
+                        title={showCode ? 'Sembunyikan kode' : 'Lihat kode'}
+                        disabled={submitting}
+                        onClick={() => {
+                          setShowCode((prev) => !prev);
+                          codeInputRef.current?.focus();
+                        }}
+                      >
+                        {showCode ? (
+                          <EyeOff size={15} aria-hidden="true" />
+                        ) : (
+                          <Eye size={15} aria-hidden="true" />
+                        )}
+                      </button>
                     </div>
                   </label>
-
-                  {showEndpointInput ? (
-                    <label className="field-label-stack ai-endpoint-field">
-                      <span>
-                        Alamat Cloudflare Worker{' '}
-                        {needsWorkerUrlSetup && <strong className="req-mark">*</strong>}
-                      </span>
-                      <input
-                        type="url"
-                        autoComplete="off"
-                        spellCheck={false}
-                        placeholder="https://laper-ai.namamu.workers.dev"
-                        value={workerUrl}
-                        disabled={submitting}
-                        onChange={(e) => {
-                          setWorkerUrl(e.target.value);
-                          if (errorMsg) setErrorMsg('');
-                        }}
-                      />
-                      <span className="field-helper-text">
-                        {buildUrl
-                          ? 'Kosongkan untuk kembali memakai alamat bawaan aplikasi.'
-                          : 'Isi VITE_AI_WORKER_URL pada build agar pegawai lain tidak perlu mengisi kolom ini.'}
-                      </span>
-                    </label>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn-link-sm ai-endpoint-toggle"
-                      onClick={() => setShowEndpointInput(true)}
-                    >
-                      <Server size={12} aria-hidden="true" />
-                      <span>Atur alamat server kustom (opsional)</span>
-                    </button>
-                  )}
 
                   {errorMsg && (
                     <div className="ai-access-error" role="alert">
@@ -277,9 +241,7 @@ export function AiAccessModal({
                     </div>
                   )}
 
-                  <p className="confirm-undo-note">
-                    Disimpan otomatis di browser ini sehingga tidak perlu memasukkan kode berulang kali.
-                  </p>
+                  <p className="confirm-undo-note">Disimpan di browser ini.</p>
                 </div>
 
                 <footer className="confirm-modal-actions">
@@ -302,7 +264,7 @@ export function AiAccessModal({
                   <motion.button
                     type="submit"
                     className="btn-primary"
-                    disabled={submitting || !code.trim() || (needsWorkerUrlSetup && !workerUrl.trim())}
+                    disabled={submitting || !code.trim()}
                     whileTap={tactileTap}
                   >
                     {submitting ? (
@@ -311,10 +273,7 @@ export function AiAccessModal({
                         <span>Memverifikasi…</span>
                       </>
                     ) : (
-                      <>
-                        <Sparkles size={15} aria-hidden="true" />
-                        <span>Aktifkan AI</span>
-                      </>
+                      <span>{hasPendingAction ? 'Lanjutkan' : 'Simpan'}</span>
                     )}
                   </motion.button>
                 </footer>
@@ -325,33 +284,10 @@ export function AiAccessModal({
                   <div className="ai-active-card">
                     <CheckCircle2 size={18} className="ai-active-icon" aria-hidden="true" />
                     <div className="ai-active-meta">
-                      <strong>Akses AI aktif di perangkat ini</strong>
-                      <span>Terverifikasi sejak {formattedDate}</span>
+                      <strong>Akses aktif</strong>
+                      <span>Sejak {formattedDate}</span>
                     </div>
                   </div>
-
-                  {getCustomWorkerUrl() && (
-                    <div className="ai-custom-endpoint-pill">
-                      <Server size={13} aria-hidden="true" />
-                      <span title={getCustomWorkerUrl()}>{getCustomWorkerUrl()}</span>
-                      {buildUrl && (
-                        <button
-                          type="button"
-                          className="btn-link-sm"
-                          onClick={() => {
-                            saveCustomWorkerUrl('');
-                            setWorkerUrl(buildUrl);
-                          }}
-                        >
-                          Reset bawaan
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  <p className="confirm-undo-note">
-                    Jika menggunakan komputer bersama, Anda dapat menghapus akses dari browser ini setelah selesai.
-                  </p>
                 </div>
 
                 <footer className="confirm-modal-actions ai-active-actions">
@@ -362,7 +298,7 @@ export function AiAccessModal({
                     onClick={handleRevoke}
                   >
                     <LogOut size={14} aria-hidden="true" />
-                    <span>Hapus dari perangkat</span>
+                    <span>Hapus akses</span>
                   </motion.button>
                   <div className="ai-active-right-btns">
                     <motion.button
@@ -383,7 +319,7 @@ export function AiAccessModal({
                       whileTap={tactileTap}
                       onClick={onClose}
                     >
-                      Selesai
+                      Tutup
                     </motion.button>
                   </div>
                 </footer>

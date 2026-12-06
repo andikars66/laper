@@ -351,6 +351,7 @@ function CompactUraianCell({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const presetBtnRef = useRef<HTMLButtonElement>(null);
   const presetItemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const presetNavSourceRef = useRef<'keyboard' | 'pointer'>('keyboard');
   const value = item.uraianKegiatan || '';
 
   const matchedPreset = URAIAN_PRESETS.find((p) => p.text === value);
@@ -424,14 +425,16 @@ function CompactUraianCell({
       setPresetActiveIndex(-1);
       return;
     }
+    presetNavSourceRef.current = 'keyboard';
     const selectedIdx = presetMenuItems.findIndex((entry) => entry.selected);
     setPresetActiveIndex(selectedIdx >= 0 ? selectedIdx : 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presetOpen]);
 
-  // Keep active preset item scrolled into view
+  // Keep active preset item scrolled into view ONLY for keyboard navigation (never hijack mouse hover)
   useEffect(() => {
     if (!presetOpen || presetActiveIndex < 0) return;
+    if (presetNavSourceRef.current !== 'keyboard') return;
     presetItemRefs.current[presetActiveIndex]?.scrollIntoView({ block: 'nearest' });
   }, [presetOpen, presetActiveIndex]);
 
@@ -449,20 +452,24 @@ function CompactUraianCell({
       if (e.key === 'ArrowDown') {
         e.preventDefault();
         e.stopPropagation();
+        presetNavSourceRef.current = 'keyboard';
         setPresetActiveIndex((prev) =>
           prev < presetMenuItems.length - 1 ? prev + 1 : presetMenuItems.length - 1
         );
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         e.stopPropagation();
+        presetNavSourceRef.current = 'keyboard';
         setPresetActiveIndex((prev) => (prev > 0 ? prev - 1 : 0));
       } else if (e.key === 'Home') {
         e.preventDefault();
         e.stopPropagation();
+        presetNavSourceRef.current = 'keyboard';
         setPresetActiveIndex(0);
       } else if (e.key === 'End') {
         e.preventDefault();
         e.stopPropagation();
+        presetNavSourceRef.current = 'keyboard';
         setPresetActiveIndex(presetMenuItems.length - 1);
       } else if (e.key === 'Enter' && !e.isComposing) {
         if (presetActiveIndex >= 0 && presetMenuItems[presetActiveIndex]) {
@@ -496,7 +503,10 @@ function CompactUraianCell({
             className={`preset-menu-item ${entry.selected ? 'is-selected' : ''} ${
               idx === presetActiveIndex ? 'is-active' : ''
             }`}
-            onMouseEnter={() => setPresetActiveIndex(idx)}
+            onMouseEnter={() => {
+              presetNavSourceRef.current = 'pointer';
+              setPresetActiveIndex(idx);
+            }}
             onMouseDown={(e) => e.preventDefault()}
             onClick={entry.onSelect}
           >
@@ -513,7 +523,7 @@ function CompactUraianCell({
         !focused && settledCollapsed ? 'is-collapsed-settled' : ''
       } ${isRefining ? 'is-ai-refining' : ''}`}
     >
-      <div className="uraian-field-wrap">
+      <div className={`uraian-field-wrap ${invalid ? 'is-invalid' : ''}`}>
         <div ref={mirrorRef} className="uraian-measure-mirror" aria-hidden="true">
           {value || ' '}
           {'\n'}
@@ -528,7 +538,7 @@ function CompactUraianCell({
           aria-invalid={invalid || undefined}
           aria-describedby={describedBy}
           aria-busy={isRefining || undefined}
-          placeholder="Ketik poin singkat lalu klik ikon AI, atau tulis uraian…"
+          placeholder="Ketik poin singkat atau uraian…"
           title={!focused && value.trim() ? value : undefined}
           value={value}
           readOnly={isRefining}
@@ -646,11 +656,11 @@ function CompactUraianCell({
             type="button"
             className={`btn-uraian-icon is-ai ${isRefining ? 'is-loading' : ''}`}
             disabled={busy || isRefining}
-            aria-label={`Rapikan uraian dengan AI untuk ${item.fileName}`}
+            aria-label={`Rapikan Uraian untuk ${item.fileName}`}
             title={
               isRefining
-                ? 'Sedang merapikan uraian dengan AI…'
-                : 'Rapikan poin uraian dengan AI (Alt+R)'
+                ? 'Sedang merapikan uraian…'
+                : 'Rapikan Uraian (Alt+R)'
             }
             whileTap={tactileTap}
             onMouseDown={(e) => {
@@ -1254,6 +1264,26 @@ export function VisitSpreadsheet({
                           aria-label={`Buka pratinjau dan detail ${x.fileName}`}
                           whileTap={tactileTap}
                           onClick={(e) => onOpenDrawer(x.id, 'Foto', e.currentTarget)}
+                          onKeyDown={(e) => {
+                            if (
+                              e.key === 'Tab' &&
+                              !e.shiftKey &&
+                              !e.altKey &&
+                              !e.ctrlKey &&
+                              !e.metaKey &&
+                              rowIndex + 1 < rows.length
+                            ) {
+                              const nextDate = document.querySelector<HTMLElement>(
+                                `[data-table-input="date-${rowIndex + 1}"]`
+                              );
+                              if (nextDate) {
+                                e.preventDefault();
+                                onFocusRow(rows[rowIndex + 1].id);
+                                nextDate.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                                nextDate.focus();
+                              }
+                            }
+                          }}
                         >
                           <Eye size={14} aria-hidden="true" />
                           <span>Pratinjau</span>

@@ -7,7 +7,7 @@
 import { URAIAN_VARIATION_GROUPS } from './perjadinTypes';
 
 export const AI_ACCESS_STORAGE_KEY = 'laper_ai_access_v1';
-export const AI_WORKER_URL_STORAGE_KEY = 'laper_ai_worker_url_v1';
+const DEFAULT_AI_WORKER_URL = 'https://laper-ai.andikarahmatsaifudin00.workers.dev';
 
 export interface SavedAiAccess {
   token: string;
@@ -51,34 +51,11 @@ export function getBuildWorkerUrl(): string {
   return (import.meta.env.VITE_AI_WORKER_URL || '').trim().replace(/\/+$/, '');
 }
 
-export function getCustomWorkerUrl(): string {
-  try {
-    return (localStorage.getItem(AI_WORKER_URL_STORAGE_KEY) || '').trim().replace(/\/+$/, '');
-  } catch {
-    return '';
-  }
-}
-
-export function saveCustomWorkerUrl(url: string): void {
-  try {
-    const cleaned = url.trim().replace(/\/+$/, '');
-    if (cleaned) {
-      localStorage.setItem(AI_WORKER_URL_STORAGE_KEY, cleaned);
-    } else {
-      localStorage.removeItem(AI_WORKER_URL_STORAGE_KEY);
-    }
-  } catch {
-    // Abaikan kegagalan storage pada mode privat ketat
-  }
-}
-
 export function resolveAiWorkerUrl(): string {
-  const custom = getCustomWorkerUrl();
-  if (custom) return custom;
   const fromEnv = getBuildWorkerUrl();
   if (fromEnv) return fromEnv;
   if (import.meta.env.DEV) return 'http://127.0.0.1:8787';
-  return '';
+  return DEFAULT_AI_WORKER_URL;
 }
 
 export function loadAiAccessState(): SavedAiAccess | null {
@@ -117,20 +94,15 @@ export function clearAiAccessState(): void {
   }
 }
 
-export async function verifyTeamAccessCode(
-  code: string,
-  workerUrlOverride?: string
-): Promise<SavedAiAccess> {
-  const baseUrl = (workerUrlOverride ?? resolveAiWorkerUrl()).trim().replace(/\/+$/, '');
+export async function verifyTeamAccessCode(code: string): Promise<SavedAiAccess> {
+  const baseUrl = resolveAiWorkerUrl().trim().replace(/\/+$/, '');
   if (!baseUrl) {
-    throw new Error(
-      'URL layanan AI Worker belum dikonfigurasi. Isi VITE_AI_WORKER_URL atau masukkan URL Worker pada pengaturan lanjutan.'
-    );
+    throw new Error('Layanan AI belum tersedia saat ini.');
   }
 
   const trimmedCode = code.trim();
   if (!trimmedCode) {
-    throw new Error('Masukkan kode akses kantor terlebih dahulu.');
+    throw new Error('Masukkan kode akses terlebih dahulu.');
   }
 
   let res: Response;
@@ -141,9 +113,7 @@ export async function verifyTeamAccessCode(
       body: JSON.stringify({ code: trimmedCode }),
     });
   } catch {
-    throw new Error(
-      'Tidak dapat menghubungi layanan AI Worker. Periksa koneksi internet atau alamat Worker.'
-    );
+    throw new Error('Gagal terhubung ke layanan AI. Periksa koneksi internet Anda.');
   }
 
   const payload = (await res.json().catch(() => ({}))) as {
@@ -153,11 +123,7 @@ export async function verifyTeamAccessCode(
   };
 
   if (!res.ok || !payload.ok || !payload.token) {
-    throw new Error(payload.message || 'Kode akses kantor tidak sesuai.');
-  }
-
-  if (workerUrlOverride !== undefined && workerUrlOverride.trim() !== getBuildWorkerUrl()) {
-    saveCustomWorkerUrl(workerUrlOverride);
+    throw new Error(payload.message || 'Kode akses tidak sesuai.');
   }
 
   return saveAiAccessState(payload.token);

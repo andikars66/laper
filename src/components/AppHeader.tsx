@@ -228,11 +228,11 @@ export function AppHeader({
                       <Sparkles size={16} />
                     </span>
                     <span className="settings-item-copy">
-                      <strong>Akses AI Kantor</strong>
+                      <strong>Akses AI</strong>
                       <span>
                         {aiAccessActive
-                          ? 'Aktif di perangkat ini · Kelola kode'
-                          : 'Masukkan kode akses sekali saja'}
+                          ? 'Aktif · Kelola kode'
+                          : 'Masukkan kode akses'}
                       </span>
                     </span>
                     <ChevronRight size={16} className="settings-item-chevron" aria-hidden="true" />

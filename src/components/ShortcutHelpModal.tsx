@@ -35,7 +35,7 @@ export function ShortcutHelpModal({ open, onClose }: ShortcutHelpModalProps) {
         { keys: [mod, 'Enter'], label: 'Pindah ke baris berikutnya', note: '+ Shift untuk baris atas' },
         { keys: [mod, '↑ / ↓'], label: 'Lompat vertikal pada kolom sama' },
         { keys: ['Alt', 'J'], label: 'Smart Jump ke field belum lengkap' },
-        { keys: ['Alt', 'R'], label: 'Rapikan poin uraian dengan AI', note: 'Di sel Uraian kegiatan' },
+        { keys: ['Alt', 'R'], label: 'Rapikan Uraian baris aktif', note: 'Berbasis AI / preset cadangan' },
         { keys: [mod, 'D'], label: 'Fill Down dari baris tepat di atasnya', note: 'Di sel Tanggal, Lokasi, Uraian' },
         { keys: ['Esc'], label: 'Keluar input / batal pilih semua' },
       ],
@@ -45,6 +45,8 @@ export function ShortcutHelpModal({ open, onClose }: ShortcutHelpModalProps) {
       items: [
         { keys: [mod, 'Space'], label: 'Centang / lepas centang baris aktif', note: 'Aktif juga saat mengetik' },
         { keys: ['Shift', 'Klik'], label: 'Pilih rentang baris pada checkbox' },
+        { keys: ['Alt', 'Shift', 'R'], label: 'Rapikan Uraian massal', note: 'Untuk baris terpilih' },
+        { keys: ['Alt', 'Shift', 'P'], label: 'Buka Preset serentak', note: 'Untuk baris terpilih' },
         { keys: [mod, 'A'], label: 'Pilih semua kunjungan', note: 'Di luar input teks' },
         { keys: [mod, 'Delete'], label: 'Hapus baris aktif', note: 'Aktif juga saat mengetik' },
         { keys: [mod, 'Z'], label: 'Urungkan (Undo) hapus', note: 'Dalam jendela 8 detik' },

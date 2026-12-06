@@ -15,7 +15,6 @@ import {
   ArrowRight,
   UserRound,
   Sparkles,
-  ClipboardList,
   Loader2,
 } from 'lucide-react';
 import { useNotice } from '../useNotice';
@@ -130,11 +129,14 @@ export function PerjadinWorkspace({
   const [aiAccess, setAiAccess] = useState<SavedAiAccess | null>(() => loadAiAccessState());
   const [aiModalOpen, setAiModalOpen] = useState(false);
   const [aiModalReason, setAiModalReason] = useState<'manual' | 'missing' | 'expired'>('manual');
-  const [pendingAiLabel, setPendingAiLabel] = useState<string | undefined>(undefined);
+  const [hasPendingAiAction, setHasPendingAiAction] = useState(false);
   const [refiningIds, setRefiningIds] = useState<Record<string, boolean>>({});
   const [batchRefining, setBatchRefining] = useState(false);
   const [aiHistoryById, setAiHistoryById] = useState<Record<string, UraianAiHistoryEntry>>({});
   const pendingAiContinuationRef = useRef<(() => void) | null>(null);
+  const refineSingleRef = useRef<(id: string, regenerate?: boolean) => Promise<void>>(async () => {});
+  const refineBatchRef = useRef<() => Promise<void>>(async () => {});
+  const bulkPresetSelectRef = useRef<HTMLSelectElement>(null);
   const [pendingDeleteIds, setPendingDeleteIds] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [sortState, setSortState] = useState<VisitSortState | null>(null);
@@ -1142,6 +1144,49 @@ export function PerjadinWorkspace({
         return;
       }
 
+      // 5b. Rapikan Uraian baris aktif: Alt + R
+      if (!mod && e.altKey && !e.shiftKey && key === 'r') {
+        if (!active || busy) return;
+        e.preventDefault();
+        void refineSingleRef.current(active.id, false);
+        return;
+      }
+
+      // 5c. Rapikan Uraian massal (baris terpilih): Alt + Shift + R
+      if (!mod && e.altKey && e.shiftKey && key === 'r') {
+        e.preventDefault();
+        if (busy) return;
+        if (!selected.length) {
+          setMessage('Centang kunjungan yang ingin dirapikan terlebih dahulu.', 'warning');
+          return;
+        }
+        void refineBatchRef.current();
+        return;
+      }
+
+      // 5d. Buka Preset serentak (baris terpilih): Alt + Shift + P
+      if (!mod && e.altKey && e.shiftKey && key === 'p') {
+        e.preventDefault();
+        if (busy) return;
+        if (!selected.length) {
+          setMessage('Centang kunjungan terlebih dahulu untuk memilih preset serentak.', 'warning');
+          return;
+        }
+        const selectEl = bulkPresetSelectRef.current;
+        if (selectEl) {
+          selectEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          window.requestAnimationFrame(() => {
+            selectEl.focus();
+            try {
+              (selectEl as HTMLSelectElement & { showPicker?: () => void }).showPicker?.();
+            } catch {
+              // Browser tanpa dukungan showPicker pada select cukup memfokuskan kontrol
+            }
+          });
+        }
+        return;
+      }
+
       // 6. Preview active visit photo: Alt + P (anywhere) or P (outside text inputs when drawer closed)
       if (
         (!mod && e.altKey && !e.shiftKey && key === 'p') ||
@@ -1256,6 +1301,7 @@ export function PerjadinWorkspace({
     active,
     activeIndex,
     selected,
+    setMessage,
     handleToggleSelect,
     profileOpen,
     importMenuOpen,
@@ -1278,9 +1324,9 @@ export function PerjadinWorkspace({
   );
 
   const promptAiAccess = useCallback(
-    (reason: 'manual' | 'missing' | 'expired', label?: string, continuation?: () => void) => {
+    (reason: 'manual' | 'missing' | 'expired', continuation?: () => void) => {
       pendingAiContinuationRef.current = continuation || null;
-      setPendingAiLabel(label);
+      setHasPendingAiAction(Boolean(continuation));
       setAiModalReason(reason);
       setAiModalOpen(true);
     },
@@ -1318,7 +1364,7 @@ export function PerjadinWorkspace({
 
       const savedAccess = loadAiAccessState();
       if (!savedAccess) {
-        promptAiAccess('missing', `Rapikan uraian ${item.fileName}`, () => {
+        promptAiAccess('missing', () => {
           void handleRefineSingleUraian(id, regenerate);
         });
         return;
@@ -1371,7 +1417,7 @@ export function PerjadinWorkspace({
       } catch (err) {
         if (err instanceof AiAuthRequiredError) {
           setAiAccess(null);
-          promptAiAccess(err.reason, `Rapikan uraian ${item.fileName}`, () => {
+          promptAiAccess(err.reason, () => {
             void handleRefineSingleUraian(id, regenerate);
           });
           return;
@@ -1428,7 +1474,7 @@ export function PerjadinWorkspace({
 
     const savedAccess = loadAiAccessState();
     if (!savedAccess) {
-      promptAiAccess('missing', `Rapikan ${prepared.length} uraian terpilih`, () => {
+      promptAiAccess('missing', () => {
         void handleRefineBatchSelected();
       });
       return;
@@ -1518,7 +1564,7 @@ export function PerjadinWorkspace({
     } catch (err) {
       if (err instanceof AiAuthRequiredError) {
         setAiAccess(null);
-        promptAiAccess(err.reason, `Rapikan ${prepared.length} uraian terpilih`, () => {
+        promptAiAccess(err.reason, () => {
           void handleRefineBatchSelected();
         });
         return;
@@ -1547,6 +1593,9 @@ export function PerjadinWorkspace({
     setMessage,
     promptAiAccess,
   ]);
+
+  refineSingleRef.current = handleRefineSingleUraian;
+  refineBatchRef.current = handleRefineBatchSelected;
 
   const applyBulkUraian = (val: string) => {
     if (!val || !selected.length) return;
@@ -1706,6 +1755,15 @@ export function PerjadinWorkspace({
             profile={profile}
             onChangeProfile={setProfile}
             activityInputRef={activityInputRef}
+            onTabToFirstRow={() => {
+              if (!bulkItems.length) return false;
+              const firstDate = document.querySelector<HTMLElement>('[data-table-input="date-0"]');
+              if (!firstDate) return false;
+              setActiveId(bulkItems[0].id);
+              firstDate.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+              firstDate.focus();
+              return true;
+            }}
             highlightActivity={showValidation && bulkItems.length > 0}
             compact={bulkItems.length === 0}
             anticipating={anticipating}
@@ -2010,7 +2068,7 @@ export function PerjadinWorkspace({
                         className="btn-selection-ai"
                         disabled={busy || batchRefining}
                         whileTap={tactileTap}
-                        title="Rapikan poin pada seluruh kunjungan terpilih dengan AI (80–120 kata)"
+                        title="Rapikan Uraian untuk seluruh kunjungan terpilih (Alt+Shift+R)"
                         onClick={() => void handleRefineBatchSelected()}
                       >
                         {batchRefining ? (
@@ -2018,13 +2076,14 @@ export function PerjadinWorkspace({
                         ) : (
                           <Sparkles size={14} aria-hidden="true" />
                         )}
-                        <span>Rapikan AI ({selected.length})</span>
+                        <span>Rapikan Uraian ({selected.length})</span>
                       </motion.button>
 
                       <div className="selection-preset-wrap">
-                        <ClipboardList size={14} className="selection-preset-icon" aria-hidden="true" />
                         <select
+                          ref={bulkPresetSelectRef}
                           aria-label="Isi uraian serentak dengan preset untuk laporan terpilih"
+                          title="Preset serentak (Alt+Shift+P)"
                           value=""
                           disabled={busy || batchRefining}
                           onChange={(e) => applyBulkUraian(e.target.value)}
@@ -2216,27 +2275,27 @@ export function PerjadinWorkspace({
         open={aiModalOpen}
         access={aiAccess}
         reason={aiModalReason}
-        pendingActionLabel={pendingAiLabel}
+        hasPendingAction={hasPendingAiAction}
         onClose={() => {
           setAiModalOpen(false);
           pendingAiContinuationRef.current = null;
-          setPendingAiLabel(undefined);
+          setHasPendingAiAction(false);
         }}
         onVerified={(verified) => {
           setAiAccess(verified);
           setAiModalOpen(false);
           const cont = pendingAiContinuationRef.current;
           pendingAiContinuationRef.current = null;
-          setPendingAiLabel(undefined);
+          setHasPendingAiAction(false);
           if (cont) {
             cont();
           } else {
-            setMessage('Akses AI kantor aktif dan tersimpan di perangkat ini.', 'success');
+            setMessage('Akses AI aktif di browser ini.', 'success');
           }
         }}
         onRevoked={() => {
           setAiAccess(null);
-          setMessage('Kode akses AI telah dihapus dari perangkat ini.', 'warning');
+          setMessage('Akses AI dihapus dari browser ini.', 'warning');
         }}
       />
 

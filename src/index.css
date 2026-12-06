@@ -1088,12 +1088,6 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 6px;
-}
-
-.selection-preset-icon {
-  color: var(--text-muted);
-  flex: none;
 }
 
 .selection-preset-wrap select {
@@ -1691,6 +1685,34 @@
   position: relative;
   display: block;
   min-width: 0;
+  border: 1px solid var(--border-input);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease,
+    background var(--dur-fast) ease;
+}
+
+.uraian-field-wrap:hover {
+  border-color: var(--text-secondary);
+}
+
+.uraian-field-wrap:focus-within {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.uraian-field-wrap.is-invalid {
+  border-color: var(--danger);
+}
+
+.uraian-field-wrap.is-invalid:focus-within {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
+}
+
+.uraian-cell.is-ai-refining .uraian-field-wrap {
+  border-color: var(--accent-primary);
+  background: color-mix(in srgb, var(--accent-primary) 5%, var(--bg-surface));
 }
 
 .uraian-measure-mirror {
@@ -1711,35 +1733,43 @@
   word-break: break-word;
 }
 
-.uraian-cell .uraian-textarea {
+.laper-shell .uraian-cell .uraian-textarea {
   display: block;
   box-sizing: border-box;
-  min-height: 38px;
+  width: calc(100% - 68px);
+  min-height: 36px;
   resize: none;
   line-height: 1.45;
-  padding: 8px 70px 8px 11px;
-  white-space: pre-wrap;
+  padding: 8px 6px 8px 11px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  white-space: nowrap;
   overflow: hidden;
-  transition: padding 220ms var(--ease-out-expo), border-color var(--dur-fast) ease,
-    box-shadow var(--dur-fast) ease;
+  text-overflow: ellipsis;
+  transition: width 180ms var(--ease-out-expo), padding 220ms var(--ease-out-expo);
 }
 
-.uraian-cell.is-collapsed-settled .uraian-textarea {
+.laper-shell .uraian-cell .uraian-textarea:hover,
+.laper-shell .uraian-cell .uraian-textarea:focus {
+  outline: none;
+  border: 0;
+  box-shadow: none;
+}
+
+.laper-shell .uraian-cell.is-collapsed-settled .uraian-textarea {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.uraian-cell.is-expanded .uraian-textarea,
-.uraian-cell.is-ai-refining .uraian-textarea {
+.laper-shell .uraian-cell.is-expanded .uraian-textarea,
+.laper-shell .uraian-cell.is-ai-refining .uraian-textarea {
+  width: 100%;
   padding: 8px 11px 38px 11px;
   white-space: pre-wrap;
   overflow-y: auto;
-}
-
-.uraian-cell.is-ai-refining .uraian-textarea {
-  border-color: var(--accent-primary);
-  background: color-mix(in srgb, var(--accent-primary) 5%, var(--bg-surface));
 }
 
 .uraian-expanded-meta {
@@ -1866,8 +1896,8 @@
 }
 
 @media (max-width: 640px) {
-  .uraian-cell .uraian-textarea {
-    padding-right: 78px;
+  .laper-shell .uraian-cell:not(.is-expanded):not(.is-ai-refining) .uraian-textarea {
+    width: calc(100% - 76px);
   }
 
   .uraian-expanded-meta {
@@ -4346,45 +4376,56 @@ dialog.stamp-settings-dialog[open] {
   gap: 12px;
 }
 
-.ai-pending-banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 11px;
-  border-radius: var(--radius-md);
-  background: var(--accent-soft);
-  border: 1px solid color-mix(in srgb, var(--accent-primary) 30%, var(--border-subtle));
-  color: var(--accent-text);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
 .ai-code-input-wrap {
   position: relative;
   display: flex;
   align-items: center;
 }
 
-.ai-code-input-wrap input {
+.laper-shell .ai-access-modal .ai-code-input-wrap input {
   width: 100%;
-  padding-left: 34px;
+  padding: 7px 38px 7px 36px;
   letter-spacing: 0.04em;
   font-weight: 600;
 }
 
 .ai-code-input-icon {
   position: absolute;
-  left: 11px;
+  left: 12px;
   color: var(--text-muted);
   pointer-events: none;
 }
 
-.ai-endpoint-field {
-  margin-top: 2px;
+.ai-code-toggle-btn {
+  position: absolute;
+  right: 5px;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
 }
 
-.ai-endpoint-toggle {
-  align-self: flex-start;
+.ai-code-toggle-btn:hover:not(:disabled) {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.ai-code-toggle-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent-ring), 0 0 0 1px var(--accent-primary);
+}
+
+.ai-code-toggle-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .ai-access-error {

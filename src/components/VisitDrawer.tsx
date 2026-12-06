@@ -613,11 +613,11 @@ export function VisitDrawer({
                               type="button"
                               className={`btn-uraian-icon is-ai ${isRefiningUraian ? 'is-loading' : ''}`}
                               disabled={busy || isRefiningUraian}
-                              aria-label="Rapikan uraian dengan AI"
+                              aria-label="Rapikan Uraian"
                               title={
                                 isRefiningUraian
-                                  ? 'Sedang merapikan uraian dengan AI…'
-                                  : 'Rapikan poin uraian dengan AI (Alt+R)'
+                                  ? 'Sedang merapikan uraian…'
+                                  : 'Rapikan Uraian (Alt+R)'
                               }
                               whileTap={tactileTap}
                               onClick={() => {
