@@ -703,6 +703,7 @@ export function VisitDrawer({
                       <textarea
                         id={`drawer-uraian-${uid}`}
                         rows={6}
+                        spellCheck={false}
                         value={uraianVal}
                         readOnly={isRefiningUraian}
                         aria-busy={isRefiningUraian || undefined}
@@ -750,7 +751,7 @@ export function VisitDrawer({
                                 onClick={onRevertUraian}
                               >
                                 <RotateCcw size={12} aria-hidden="true" />
-                                <span>Kembalikan poin awal</span>
+                                <span>Urungkan</span>
                               </button>
                             )}
                           </div>

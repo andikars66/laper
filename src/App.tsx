@@ -100,6 +100,7 @@ export default function App() {
   const [config, setConfig] = useState<StampConfig>(() => {
     const saved = loadSavedStampSettings();
     return {
+      stampEnabled: saved.stampEnabled,
       dateStr: '',
       dayStr: '',
       timeStr: getRandomWorkingTime(),
@@ -606,6 +607,42 @@ export default function App() {
     }
   };
 
+  const handleSetGlobalStampEnabled = async (enabled: boolean) => {
+    setConfig((prev) => ({ ...prev, stampEnabled: enabled }));
+    saveSavedStampSettings({ stampEnabled: enabled });
+
+    const itemsToResolve = enabled
+      ? bulkItems.filter((it) => it.locationInput.trim() && (!it.regionInfo || !it.coordStr))
+      : [];
+
+    setBulkItems((prev) => prev.map((item) => ({ ...item, stampEnabled: enabled })));
+
+    for (const item of itemsToResolve) {
+      const resolved = await resolveAndSampleBulkItem(
+        { ...item, stampEnabled: true },
+        hierarchy,
+        Boolean(item.coordStr)
+      );
+      setBulkItems((prev) =>
+        prev.map((curr) =>
+          curr.id === item.id &&
+          curr.locationInput === item.locationInput &&
+          curr.stampEnabled !== false
+            ? {
+                ...curr,
+                regionInfo: resolved.regionInfo,
+                activeFeature: resolved.activeFeature,
+                coordStr: resolved.coordStr,
+                tagStr: resolved.tagStr,
+                resolvedTarget: resolved.resolvedTarget,
+                matchStatus: resolved.matchStatus,
+              }
+            : curr
+        )
+      );
+    }
+  };
+
   // Update a field on a specific BulkPhotoItem row
   const handleUpdateBulkRow = async (
     id: string,
@@ -683,7 +720,7 @@ export default function App() {
       }
 
       if (bulkItems.length === 0) {
-        const drafts = await createSpreadsheetDrafts(rows, hierarchy);
+        const drafts = await createSpreadsheetDrafts(rows, hierarchy, config.stampEnabled !== false);
         setBulkItems(drafts);
         return true;
       }
@@ -1009,10 +1046,12 @@ export default function App() {
           singleTujuan={effectiveSingleTujuan}
           bulkItems={bulkItems}
           globalStampConfig={config}
+          onToggleGlobalStampEnabled={handleSetGlobalStampEnabled}
           onUpdateGlobalStampConfig={(patch) => {
             setConfig((prev) => {
               const next = { ...prev, ...patch };
               saveSavedStampSettings({
+                stampEnabled: next.stampEnabled !== false,
                 stampStyle: next.stampStyle,
                 colorTheme: next.colorTheme,
                 fontFamily: next.fontFamily,

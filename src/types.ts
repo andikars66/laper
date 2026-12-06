@@ -232,6 +232,7 @@ export const STAMP_THEME_PRESETS: StampThemePreset[] = [
 ];
 
 export interface SavedStampSettings {
+  stampEnabled: boolean;
   stampStyle: StampStyleId;
   colorTheme: StampColorThemeId;
   fontFamily: StampFontFamilyId;
@@ -246,6 +247,7 @@ export interface SavedStampSettings {
 const STAMP_CONFIG_STORAGE_KEY = 'laper_stamp_config_v2';
 
 export const DEFAULT_STAMP_SETTINGS: SavedStampSettings = {
+  stampEnabled: true,
   stampStyle: 'modern-card',
   colorTheme: 'onyx',
   fontFamily: 'jakarta',
@@ -269,6 +271,7 @@ export function loadSavedStampSettings(): SavedStampSettings {
     const validIcons: StampIconModeId[] = ['clean-poly', 'radar-pulse', 'crosshair', 'pin-badge'];
 
     return {
+      stampEnabled: typeof parsed.stampEnabled === 'boolean' ? parsed.stampEnabled : DEFAULT_STAMP_SETTINGS.stampEnabled,
       stampStyle: validStyles.includes(parsed.stampStyle) ? parsed.stampStyle : DEFAULT_STAMP_SETTINGS.stampStyle,
       colorTheme: validColors.includes(parsed.colorTheme) ? parsed.colorTheme : DEFAULT_STAMP_SETTINGS.colorTheme,
       fontFamily: validFonts.includes(parsed.fontFamily) ? parsed.fontFamily : DEFAULT_STAMP_SETTINGS.fontFamily,
@@ -295,6 +298,7 @@ export function saveSavedStampSettings(settings: Partial<SavedStampSettings>): v
 }
 
 export interface StampConfig {
+  stampEnabled?: boolean;
   stampStyle?: StampStyleId;
   colorTheme?: StampColorThemeId;
   fontFamily?: StampFontFamilyId;

@@ -407,7 +407,7 @@ function CompactUraianCell({
     if (!mirror) return;
     if (focused) {
       setSettledCollapsed(false);
-      const measured = Math.min(240, Math.max(112, mirror.scrollHeight + 4));
+      const measured = Math.min(210, Math.max(84, mirror.scrollHeight + 4));
       setExpandedHeight(measured);
     } else if (textareaRef.current) {
       textareaRef.current.scrollTop = 0;
@@ -538,6 +538,7 @@ function CompactUraianCell({
           aria-invalid={invalid || undefined}
           aria-describedby={describedBy}
           aria-busy={isRefining || undefined}
+          spellCheck={false}
           placeholder="Ketik poin singkat atau uraian…"
           title={!focused && value.trim() ? value : undefined}
           value={value}
@@ -574,30 +575,23 @@ function CompactUraianCell({
           }}
         />
 
-        <AnimatePresence>
-          {(focused || isRefining) && (
-            <motion.div
-              key="uraian-meta"
-              className="uraian-expanded-meta"
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 2 }}
-              transition={{ duration: 0.16, ease: 'easeOut' }}
-            >
-              <span className="uraian-meta-status">
-                {isRefining
-                  ? 'Merapikan dengan AI…'
-                  : isUnmodifiedAiResult && aiHistory
-                    ? `${wordCount} kata · ${
-                        aiHistory.source === 'ai' ? 'AI' : 'Preset cadangan'
-                      }`
-                    : matchedPreset
-                      ? `${wordCount} kata · Preset`
-                      : wordCount > 0
-                        ? `${wordCount} kata`
-                        : 'Ketik poin lalu klik ✨'}
-              </span>
+        {focused || isRefining ? (
+          <div className="uraian-footer-bar">
+            <span className="uraian-meta-status">
+              {isRefining
+                ? 'Merapikan uraian…'
+                : isUnmodifiedAiResult && aiHistory
+                  ? `${wordCount} kata · ${
+                      aiHistory.source === 'ai' ? 'AI' : 'Preset'
+                    }`
+                  : matchedPreset
+                    ? `${wordCount} kata · Preset`
+                    : wordCount > 0
+                      ? `${wordCount} kata`
+                      : 'Ketik poin lalu klik ✨'}
+            </span>
 
+            <div className="uraian-footer-right">
               {!isRefining && (isUnmodifiedAiResult || canRevertOriginal) && (
                 <span className="uraian-meta-actions">
                   {isUnmodifiedAiResult && (
@@ -616,69 +610,107 @@ function CompactUraianCell({
                     <button
                       type="button"
                       className="uraian-micro-btn"
-                      title="Kembalikan catatan poin asli sebelum dirapikan"
+                      title="Urungkan dan kembalikan teks sebelumnya"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={onRevertAi}
                     >
                       <RotateCcw size={10.5} aria-hidden="true" />
-                      <span>Poin awal</span>
+                      <span>Urungkan</span>
                     </button>
                   )}
                 </span>
               )}
-            </motion.div>
-          )}
-        </AnimatePresence>
 
-        <div className="uraian-inline-actions">
-          <motion.button
-            ref={presetBtnRef}
-            type="button"
-            className={`btn-uraian-icon is-preset ${presetOpen ? 'is-open' : ''}`}
-            disabled={busy || isRefining}
-            aria-expanded={presetOpen}
-            aria-haspopup="menu"
-            aria-label={`Pilih preset uraian untuk ${item.fileName}`}
-            title="Pilih preset uraian"
-            whileTap={tactileTap}
-            onMouseDown={(e) => {
-              if (focused) e.preventDefault();
-            }}
-            onClick={() => {
-              onFocusRow();
-              setPresetOpen((prev) => !prev);
-            }}
-          >
-            <ClipboardList size={14} aria-hidden="true" />
-          </motion.button>
+              <motion.button
+                ref={presetBtnRef}
+                type="button"
+                className={`btn-uraian-icon is-preset ${presetOpen ? 'is-open' : ''}`}
+                disabled={busy || isRefining}
+                aria-expanded={presetOpen}
+                aria-haspopup="menu"
+                aria-label={`Pilih preset uraian untuk ${item.fileName}`}
+                title="Pilih preset uraian"
+                whileTap={tactileTap}
+                onMouseDown={(e) => {
+                  if (focused) e.preventDefault();
+                }}
+                onClick={() => {
+                  onFocusRow();
+                  setPresetOpen((prev) => !prev);
+                }}
+              >
+                <ClipboardList size={14} aria-hidden="true" />
+              </motion.button>
 
-          <motion.button
-            type="button"
-            className={`btn-uraian-icon is-ai ${isRefining ? 'is-loading' : ''}`}
-            disabled={busy || isRefining}
-            aria-label={`Rapikan Uraian untuk ${item.fileName}`}
-            title={
-              isRefining
-                ? 'Sedang merapikan uraian…'
-                : 'Rapikan Uraian (Alt+R)'
-            }
-            whileTap={tactileTap}
-            onMouseDown={(e) => {
-              if (focused) e.preventDefault();
-            }}
-            onClick={() => {
-              onFocusRow();
-              setPresetOpen(false);
-              onRefineAi(false);
-            }}
-          >
-            {isRefining ? (
-              <Loader2 size={14} className="spin-icon" aria-hidden="true" />
-            ) : (
+              <motion.button
+                type="button"
+                className={`btn-uraian-icon is-ai ${isRefining ? 'is-loading' : ''}`}
+                disabled={busy || isRefining}
+                aria-label={`Rapikan Uraian untuk ${item.fileName}`}
+                title={
+                  isRefining
+                    ? 'Sedang merapikan uraian…'
+                    : 'Rapikan Uraian (Alt+R)'
+                }
+                whileTap={tactileTap}
+                onMouseDown={(e) => {
+                  if (focused) e.preventDefault();
+                }}
+                onClick={() => {
+                  onFocusRow();
+                  setPresetOpen(false);
+                  onRefineAi(false);
+                }}
+              >
+                {isRefining ? (
+                  <Loader2 size={14} className="spin-icon" aria-hidden="true" />
+                ) : (
+                  <Sparkles size={14} aria-hidden="true" />
+                )}
+              </motion.button>
+            </div>
+          </div>
+        ) : (
+          <div className="uraian-inline-actions">
+            <motion.button
+              ref={presetBtnRef}
+              type="button"
+              className={`btn-uraian-icon is-preset ${presetOpen ? 'is-open' : ''}`}
+              disabled={busy || isRefining}
+              aria-expanded={presetOpen}
+              aria-haspopup="menu"
+              aria-label={`Pilih preset uraian untuk ${item.fileName}`}
+              title="Pilih preset uraian"
+              whileTap={tactileTap}
+              onClick={() => {
+                onFocusRow();
+                setPresetOpen((prev) => !prev);
+              }}
+            >
+              <ClipboardList size={14} aria-hidden="true" />
+            </motion.button>
+
+            <motion.button
+              type="button"
+              className={`btn-uraian-icon is-ai ${isRefining ? 'is-loading' : ''}`}
+              disabled={busy || isRefining}
+              aria-label={`Rapikan Uraian untuk ${item.fileName}`}
+              title={
+                isRefining
+                  ? 'Sedang merapikan uraian…'
+                  : 'Rapikan Uraian (Alt+R)'
+              }
+              whileTap={tactileTap}
+              onClick={() => {
+                onFocusRow();
+                setPresetOpen(false);
+                onRefineAi(false);
+              }}
+            >
               <Sparkles size={14} aria-hidden="true" />
-            )}
-          </motion.button>
-        </div>
+            </motion.button>
+          </div>
+        )}
       </div>
 
       <PortalPopover

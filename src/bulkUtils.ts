@@ -666,11 +666,11 @@ export async function exportBulkPhotosToZip(
 
 
 /** Create editable visits before documentation files are available. */
-export async function createSpreadsheetDrafts(rows:ParsedSpreadsheetRow[], hierarchy:HierarchyPayload|null):Promise<BulkPhotoItem[]> {
+export async function createSpreadsheetDrafts(rows:ParsedSpreadsheetRow[], hierarchy:HierarchyPayload|null, defaultStampEnabled = true):Promise<BulkPhotoItem[]> {
  const drafts:BulkPhotoItem[]=[];
  for(let i=0;i<rows.length;i++){
   const row=rows[i];const date=row.tanggal||'';
-  const draft:BulkPhotoItem={id:crypto.randomUUID(),photoMissing:true,expectedFileName:row.nama_foto,
+  const draft:BulkPhotoItem={id:crypto.randomUUID(),photoMissing:true,expectedFileName:row.nama_foto,stampEnabled:defaultStampEnabled,
    file:new File([],row.nama_foto||'photo-pending'),fileName:row.nama_foto||`Kunjungan ${i+1}`,thumbUrl:'',width:0,height:0,
    dateStr:date,dayStr:date?getIndonesianDayName(date):'',timeStr:row.jam||getRandomWorkingTime(),locationInput:row.lokasi||'',
    matchStatus:'empty',resolvedTarget:null,regionInfo:null,activeFeature:null,coordStr:row.koordinat||'',tagStr:'',customNote:row.catatan||'',

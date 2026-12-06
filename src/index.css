@@ -1683,13 +1683,20 @@
 
 .uraian-field-wrap {
   position: relative;
-  display: block;
+  display: flex;
+  align-items: center;
   min-width: 0;
   border: 1px solid var(--border-input);
   border-radius: 8px;
   background: var(--bg-surface);
   transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease,
     background var(--dur-fast) ease;
+}
+
+.uraian-cell.is-expanded .uraian-field-wrap,
+.uraian-cell.is-ai-refining .uraian-field-wrap {
+  flex-direction: column;
+  align-items: stretch;
 }
 
 .uraian-field-wrap:hover {
@@ -1724,7 +1731,7 @@
   pointer-events: none;
   box-sizing: border-box;
   border: 1px solid transparent;
-  padding: 8px 11px 38px 11px;
+  padding: 8px 11px;
   font: inherit;
   font-size: 13.5px;
   line-height: 1.45;
@@ -1736,7 +1743,9 @@
 .laper-shell .uraian-cell .uraian-textarea {
   display: block;
   box-sizing: border-box;
-  width: calc(100% - 68px);
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
   min-height: 36px;
   resize: none;
   line-height: 1.45;
@@ -1748,7 +1757,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  transition: width 180ms var(--ease-out-expo), padding 220ms var(--ease-out-expo);
+  transition: padding 200ms var(--ease-out-expo);
 }
 
 .laper-shell .uraian-cell .uraian-textarea:hover,
@@ -1766,29 +1775,37 @@
 
 .laper-shell .uraian-cell.is-expanded .uraian-textarea,
 .laper-shell .uraian-cell.is-ai-refining .uraian-textarea {
+  flex: none;
   width: 100%;
-  padding: 8px 11px 38px 11px;
+  padding: 8px 11px;
+  border-radius: 8px 8px 0 0;
   white-space: pre-wrap;
   overflow-y: auto;
 }
 
-.uraian-expanded-meta {
-  position: absolute;
-  left: 10px;
-  right: 70px;
-  bottom: 6px;
+.uraian-footer-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted);
-  pointer-events: none;
+  gap: 8px;
+  padding: 5px 5px 5px 10px;
+  border-top: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--bg-subtle) 55%, var(--bg-surface));
+  border-radius: 0 0 7px 7px;
+}
+
+.uraian-footer-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
 }
 
 .uraian-meta-status {
   min-width: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1799,22 +1816,21 @@
   align-items: center;
   gap: 4px;
   flex: none;
-  pointer-events: auto;
 }
 
 .uraian-micro-btn {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  height: 21px;
-  min-height: 21px;
-  padding: 0 6px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0 7px;
   border-radius: 5px;
   border: 1px solid var(--border-strong);
   background: var(--bg-surface);
   color: var(--text-secondary);
   font: inherit;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -1829,12 +1845,11 @@
 }
 
 .uraian-inline-actions {
-  position: absolute;
-  right: 5px;
-  bottom: 5px;
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  padding: 0 4px;
+  flex: none;
 }
 
 .btn-uraian-icon {
@@ -1896,14 +1911,6 @@
 }
 
 @media (max-width: 640px) {
-  .laper-shell .uraian-cell:not(.is-expanded):not(.is-ai-refining) .uraian-textarea {
-    width: calc(100% - 76px);
-  }
-
-  .uraian-expanded-meta {
-    right: 78px;
-  }
-
   .btn-uraian-icon {
     width: 32px;
     height: 32px;

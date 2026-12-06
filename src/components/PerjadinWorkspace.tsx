@@ -86,6 +86,7 @@ interface Props {
   bulkItems: BulkPhotoItem[];
   globalStampConfig: StampConfig;
   onUpdateGlobalStampConfig?: (patch: Partial<StampConfig>) => void;
+  onToggleGlobalStampEnabled?: (enabled: boolean) => void | Promise<void>;
   onAddPhotos: (
     files: FileList | File[],
     stampEnabled?: boolean,
@@ -112,6 +113,7 @@ export function PerjadinWorkspace({
   bulkItems,
   globalStampConfig,
   onUpdateGlobalStampConfig,
+  onToggleGlobalStampEnabled,
   onAddPhotos,
   onUpdateBulkItem,
   onImportSpreadsheet,
@@ -214,6 +216,7 @@ export function PerjadinWorkspace({
     ) || STAMP_STYLES[0];
   const activeStampPresetName =
     STAMP_THEME_PRESETS.find((p) => p.id === globalStampConfig.themePreset)?.name || 'Kustom';
+  const globalStampEnabled = globalStampConfig.stampEnabled !== false;
 
   useEffect(() => {
     savePerjadinProfile(profile);
@@ -671,7 +674,7 @@ export function PerjadinWorkspace({
         }
         const transfer = new DataTransfer();
         photos.forEach((f) => transfer.items.add(f));
-        await onAddPhotos(transfer.files, true, undefined, true);
+        await onAddPhotos(transfer.files, globalStampEnabled, undefined, true);
         setMessage(
           photos.length === 1
             ? '1 foto kunjungan berhasil ditambahkan.'
@@ -689,7 +692,7 @@ export function PerjadinWorkspace({
         setProgress('');
       }
     },
-    [busy, bulkItems.length, onAddPhotos, setMessage]
+    [busy, bulkItems.length, onAddPhotos, globalStampEnabled, setMessage]
   );
 
   const uploadMixedFiles = useCallback(
@@ -721,7 +724,7 @@ export function PerjadinWorkspace({
         if (photos.length) {
           const transfer = new DataTransfer();
           photos.forEach((f) => transfer.items.add(f));
-          await onAddPhotos(transfer.files, true, active?.id, !sheets.length && bulkItems.length === 0);
+          await onAddPhotos(transfer.files, globalStampEnabled, active?.id, !sheets.length && bulkItems.length === 0);
         }
         setMessage(
           sheets.length
@@ -747,7 +750,7 @@ export function PerjadinWorkspace({
         setProgress('');
       }
     },
-    [busy, onImportSpreadsheet, onAddPhotos, active?.id, bulkItems.length, setMessage, isWinter, reducedMotion]
+    [busy, onImportSpreadsheet, onAddPhotos, globalStampEnabled, active?.id, bulkItems.length, setMessage, isWinter, reducedMotion]
   );
 
   // Full-window Magnetic Drag-and-Drop listeners
@@ -1705,7 +1708,26 @@ export function PerjadinWorkspace({
         profileOpen={profileOpen}
         onToggleProfile={setProfileOpen}
         onOpenStampSettings={() => setStampSettingsOpen(true)}
-        stampSummary={`${activeStyleDef.name} · ${activeStampPresetName}`}
+        stampSummary={
+          globalStampEnabled
+            ? `${activeStyleDef.name} · ${activeStampPresetName}`
+            : 'Nonaktif · Semua laporan pakai foto asli'
+        }
+        globalStampEnabled={globalStampEnabled}
+        onToggleGlobalStampEnabled={
+          onToggleGlobalStampEnabled
+            ? () => {
+                const next = !globalStampEnabled;
+                void onToggleGlobalStampEnabled(next);
+                setMessage(
+                  next
+                    ? 'Photostamp diaktifkan untuk seluruh laporan.'
+                    : 'Photostamp dinonaktifkan untuk seluruh laporan.',
+                  next ? 'success' : 'warning'
+                );
+              }
+            : undefined
+        }
         onOpenAiAccess={() => promptAiAccess('manual')}
         aiAccessActive={Boolean(aiAccess)}
         onOpenShortcuts={() => setShortcutsOpen(true)}
