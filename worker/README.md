@@ -4,9 +4,9 @@ Folder `worker/` berisi proxy serverless ringan (gratis hingga 100.000 request/h
 
 ## Arsitektur & Urutan Fallback
 1. **Verifikasi Kode Akses Kantor (`TEAM_ACCESS_CODE`)** — Pegawai cukup memasukkan kode `LAPER-AI` satu kali di browser masing-masing. Worker menerbitkan token bertanda tangan `HMAC-SHA256` yang disimpan di `localStorage` perangkat.
-2. **Lapis 1 (Utama): Google Gemini API** (`gemini-3.5-flash-lite` → `gemini-3.8-flash`).
-3. **Lapis 2 (Fallback 1): Groq API** (`llama-3.3-70b-versatile` → `llama-3.1-8b-instant`).
-4. **Lapis 3 (Fallback 2): OpenRouter** (`openrouter/free` — router otomatis model gratis).
+2. **Lapis 1 (Utama): Google Gemini API** (`gemini-3.1-flash-lite` → `gemini-3.5-flash-lite` → `gemini-3.5-flash`).
+3. **Lapis 2 (Fallback 1): Groq API** (`qwen/qwen3.8-27b` → `openai/gpt-oss-20b` → `openai/gpt-oss-120b`).
+4. **Lapis 3 (Fallback 2): OpenRouter** (`openrouter/free` — router otomatis model gratis dengan 2x percobaan).
 5. **Fallback Lokal di Browser:** Jika seluruh 3 lapis tidak tersedia / offline, aplikasi Laper otomatis memilihkan variasi **Uraian Preset** paling relevan disertai toast peringatan kuning dan tombol **Urungkan** (poin asli pengguna tetap aman).
 
 ---

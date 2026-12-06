@@ -304,15 +304,22 @@ function parseJsonObject(raw: string): unknown {
   }
 }
 
-async function fetchWithTimeout(
+async function fetchBodyWithTimeout(
   url: string,
   init: RequestInit,
   timeoutMs: number
-): Promise<Response> {
+): Promise<{ ok: boolean; status: number; text: string }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, { ...init, signal: controller.signal });
+    const res = await fetch(url, { ...init, signal: controller.signal });
+    const text = await res.text();
+    return { ok: res.ok, status: res.status, text };
+  } catch (err) {
+    if (controller.signal.aborted) {
+      throw new Error(`Timeout (${timeoutMs}ms)`);
+    }
+    throw err;
   } finally {
     clearTimeout(timer);
   }
@@ -324,6 +331,25 @@ function parseModelList(raw: string | undefined, fallback: string[]): string[] {
     .map((s) => s.trim())
     .filter(Boolean);
   return items.length ? items : fallback;
+}
+
+class ProviderAuthError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ProviderAuthError';
+  }
+}
+
+function getGeminiThinkingConfig(model: string): Record<string, unknown> | null {
+  // gemini-3.5-flash-lite & 2.5-flash-lite menolak thinkingConfig (HTTP 400)
+  if (/^gemini-(?:2\.5|3\.5)-flash-lite\b/i.test(model)) {
+    return null;
+  }
+  // gemini-3.5-flash mendukung thinkingLevel: 'minimal' untuk 0 thinking tokens
+  if (/^gemini-3\.5-flash\b/i.test(model)) {
+    return { thinkingLevel: 'minimal' };
+  }
+  return { thinkingBudget: 0 };
 }
 
 async function callGemini(
@@ -338,43 +364,75 @@ async function callGemini(
     model
   )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-  const res = await fetchWithTimeout(
-    url,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: systemPrompt }],
-        },
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: userPrompt }],
+  const thinkingConfig = getGeminiThinkingConfig(model);
+
+  const sendRequest = async (useThinkingConfig: boolean) => {
+    const generationConfig: Record<string, unknown> = {
+      temperature: 0.55,
+      maxOutputTokens: jsonMode ? 4096 : 2048,
+      ...(jsonMode ? { responseMimeType: 'application/json' } : {}),
+      ...(useThinkingConfig && thinkingConfig ? { thinkingConfig } : {}),
+    };
+
+    return fetchBodyWithTimeout(
+      url,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: systemPrompt }],
           },
-        ],
-        generationConfig: {
-          temperature: 0.55,
-          maxOutputTokens: jsonMode ? 4096 : 1200,
-          ...(jsonMode ? { responseMimeType: 'application/json' } : {}),
-        },
-      }),
-    },
-    timeoutMs
-  );
+          contents: [
+            {
+              role: 'user',
+              parts: [{ text: userPrompt }],
+            },
+          ],
+          generationConfig,
+        }),
+      },
+      timeoutMs
+    );
+  };
+
+  const tryThinkingConfig = thinkingConfig !== null;
+  let res = await sendRequest(tryThinkingConfig);
 
   if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`Gemini ${model} HTTP ${res.status}: ${errText.slice(0, 180)}`);
+    const isInvalidKey =
+      res.status === 401 ||
+      res.status === 403 ||
+      /api key not valid|api_key_invalid/i.test(res.text);
+
+    if (isInvalidKey) {
+      throw new ProviderAuthError(`Gemini ${model} HTTP ${res.status}: ${res.text.slice(0, 180)}`);
+    }
+
+    // Retry 1x tanpa thinkingConfig jika model tertentu menolak parameter tersebut
+    if (res.status === 400 && tryThinkingConfig) {
+      res = await sendRequest(false);
+      if (!res.ok) {
+        throw new Error(`Gemini ${model} HTTP ${res.status}: ${res.text.slice(0, 180)}`);
+      }
+    } else {
+      throw new Error(`Gemini ${model} HTTP ${res.status}: ${res.text.slice(0, 180)}`);
+    }
   }
 
-  const data = (await res.json()) as {
+  const data = JSON.parse(res.text) as {
     candidates?: Array<{
+      finishReason?: string;
       content?: { parts?: Array<{ text?: string; thought?: boolean }> };
     }>;
   };
 
-  const parts = data.candidates?.[0]?.content?.parts || [];
+  const candidate = data.candidates?.[0];
+  if (candidate?.finishReason === 'MAX_TOKENS') {
+    throw new Error(`Gemini ${model} terpotong MAX_TOKENS`);
+  }
+
+  const parts = candidate?.content?.parts || [];
   const text = parts
     .filter((p) => !p.thought && typeof p.text === 'string')
     .map((p) => p.text)
@@ -397,44 +455,83 @@ async function callOpenAiCompatible(
   timeoutMs: number,
   extraHeaders?: Record<string, string>
 ): Promise<string> {
-  const bodyPayload: Record<string, unknown> = {
-    model,
-    messages: [
-      { role: 'system', content: systemPrompt },
-      { role: 'user', content: userPrompt },
-    ],
-    temperature: 0.55,
-    max_tokens: jsonMode ? 3200 : 600,
+  const isOpenRouter = endpoint.includes('openrouter.ai');
+  const isGroq = endpoint.includes('api.groq.com');
+
+  const sendRequest = async (includeReasoningParam: boolean) => {
+    const bodyPayload: Record<string, unknown> = {
+      model,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+      temperature: 0.55,
+      max_tokens: jsonMode ? 4096 : 2048,
+    };
+
+    if (jsonMode && !isOpenRouter) {
+      bodyPayload.response_format = { type: 'json_object' };
+    }
+
+    if (includeReasoningParam) {
+      if (isGroq && /^openai\/gpt-oss-/i.test(model)) {
+        bodyPayload.reasoning_effort = 'low';
+      } else if (isOpenRouter) {
+        bodyPayload.reasoning = { effort: 'low' };
+      }
+    }
+
+    return fetchBodyWithTimeout(
+      endpoint,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+          ...extraHeaders,
+        },
+        body: JSON.stringify(bodyPayload),
+      },
+      timeoutMs
+    );
   };
 
-  if (jsonMode && !endpoint.includes('openrouter.ai')) {
-    bodyPayload.response_format = { type: 'json_object' };
-  }
-
-  const res = await fetchWithTimeout(
-    endpoint,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-        ...extraHeaders,
-      },
-      body: JSON.stringify(bodyPayload),
-    },
-    timeoutMs
-  );
+  const useReasoningParam = isOpenRouter || (isGroq && /^openai\/gpt-oss-/i.test(model));
+  let res = await sendRequest(useReasoningParam);
 
   if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`Provider ${model} HTTP ${res.status}: ${errText.slice(0, 180)}`);
+    const isAuthError =
+      res.status === 401 ||
+      res.status === 403 ||
+      /invalid_api_key|invalid api key/i.test(res.text);
+
+    if (isAuthError) {
+      throw new ProviderAuthError(`Provider ${model} HTTP ${res.status}: ${res.text.slice(0, 180)}`);
+    }
+
+    if (res.status === 400 && useReasoningParam) {
+      res = await sendRequest(false);
+      if (!res.ok) {
+        throw new Error(`Provider ${model} HTTP ${res.status}: ${res.text.slice(0, 180)}`);
+      }
+    } else {
+      throw new Error(`Provider ${model} HTTP ${res.status}: ${res.text.slice(0, 180)}`);
+    }
   }
 
-  const data = (await res.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
+  const data = JSON.parse(res.text) as {
+    choices?: Array<{
+      finish_reason?: string;
+      message?: { content?: string };
+    }>;
   };
 
-  const content = data.choices?.[0]?.message?.content?.trim() || '';
+  const choice = data.choices?.[0];
+  if (choice?.finish_reason === 'length') {
+    throw new Error(`Provider ${model} terpotong length`);
+  }
+
+  const content = choice?.message?.content?.trim() || '';
   if (!content) {
     throw new Error(`Provider ${model} mengembalikan respons kosong`);
   }
@@ -453,8 +550,9 @@ function buildProviderChain(env: Env): ProviderAttempt[] {
   const geminiKey = (env.GEMINI_API_KEY || '').trim();
   if (geminiKey) {
     const models = parseModelList(env.GEMINI_MODELS, [
+      'gemini-3.1-flash-lite',
       'gemini-3.5-flash-lite',
-      'gemini-3.8-flash',
+      'gemini-3.5-flash',
     ]);
     for (const model of models) {
       chain.push({
@@ -469,8 +567,9 @@ function buildProviderChain(env: Env): ProviderAttempt[] {
   const groqKey = (env.GROQ_API_KEY || '').trim();
   if (groqKey) {
     const models = parseModelList(env.GROQ_MODELS, [
-      'llama-3.3-70b-versatile',
-      'llama-3.1-8b-instant',
+      'qwen/qwen3.8-27b',
+      'openai/gpt-oss-20b',
+      'openai/gpt-oss-120b',
     ]);
     for (const model of models) {
       chain.push({
@@ -492,7 +591,7 @@ function buildProviderChain(env: Env): ProviderAttempt[] {
 
   const openrouterKey = (env.OPENROUTER_API_KEY || '').trim();
   if (openrouterKey) {
-    const models = parseModelList(env.OPENROUTER_MODELS, ['openrouter/free']);
+    const models = parseModelList(env.OPENROUTER_MODELS, ['openrouter/free', 'openrouter/free']);
     for (const model of models) {
       chain.push({
         layer: 'openrouter',
@@ -507,6 +606,7 @@ function buildProviderChain(env: Env): ProviderAttempt[] {
             json,
             timeout,
             {
+              'HTTP-Referer': 'https://laper.bpsloteng.web.id',
               'X-Title': 'Laper Laporan Perjadin',
             }
           ),
@@ -516,6 +616,8 @@ function buildProviderChain(env: Env): ProviderAttempt[] {
 
   return chain;
 }
+
+const MIN_REFINED_WORDS = 45;
 
 async function runSingleRefine(
   input: RefineSingleInput,
@@ -528,13 +630,15 @@ async function runSingleRefine(
 
   const userPrompt = buildSingleUserPrompt(input);
   const errors: string[] = [];
+  const brokenLayers = new Set<string>();
 
   for (const step of chain) {
+    if (brokenLayers.has(step.layer)) continue;
     try {
-      const raw = await step.invoke(SINGLE_SYSTEM_PROMPT, userPrompt, false, 14000);
+      const raw = await step.invoke(SINGLE_SYSTEM_PROMPT, userPrompt, false, 10000);
       const cleaned = cleanParagraph(raw);
       const words = countWords(cleaned);
-      if (words < 25) {
+      if (words < MIN_REFINED_WORDS) {
         throw new Error(`Hasil terlalu pendek (${words} kata)`);
       }
       return {
@@ -544,6 +648,9 @@ async function runSingleRefine(
         model: step.model,
       };
     } catch (err) {
+      if (err instanceof ProviderAuthError) {
+        brokenLayers.add(step.layer);
+      }
       errors.push(`${step.layer}/${step.model}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
@@ -579,10 +686,12 @@ async function runBatchRefine(
   )}`;
 
   const errors: string[] = [];
+  const brokenLayers = new Set<string>();
 
   for (const step of chain) {
+    if (brokenLayers.has(step.layer)) continue;
     try {
-      const raw = await step.invoke(BATCH_SYSTEM_PROMPT, userPrompt, true, 26000);
+      const raw = await step.invoke(BATCH_SYSTEM_PROMPT, userPrompt, true, 15000);
       const parsed = parseJsonObject(raw) as {
         results?: Array<{ id?: string; uraian?: string }>;
       };
@@ -591,7 +700,7 @@ async function runBatchRefine(
       for (const item of list) {
         if (item && typeof item.id === 'string' && typeof item.uraian === 'string') {
           const cleaned = cleanParagraph(item.uraian);
-          if (countWords(cleaned) >= 25) {
+          if (countWords(cleaned) >= MIN_REFINED_WORDS) {
             byId.set(item.id, cleaned);
           }
         }
@@ -614,6 +723,9 @@ async function runBatchRefine(
         model: step.model,
       };
     } catch (err) {
+      if (err instanceof ProviderAuthError) {
+        brokenLayers.add(step.layer);
+      }
       errors.push(`${step.layer}/${step.model}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }

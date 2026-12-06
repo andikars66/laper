@@ -240,6 +240,20 @@ export interface RefineSingleOutcome {
   presetGroupLabel?: string;
 }
 
+async function fetchWithClientTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export async function refineSingleUraianWithFallback(
   req: RefineSingleRequest
 ): Promise<RefineSingleOutcome> {
@@ -250,6 +264,7 @@ export async function refineSingleUraianWithFallback(
 
   const baseUrl = resolveAiWorkerUrl();
   if (!baseUrl) {
+    console.warn('[Laper AI] Fallback ke preset: alamat AI Worker belum dikonfigurasi.');
     const fb = pickSmartPresetFallback(req.points, req.activityName, req.variationSeed || 0);
     return {
       uraian: fb.text,
@@ -260,14 +275,18 @@ export async function refineSingleUraianWithFallback(
   }
 
   try {
-    const res = await fetch(`${baseUrl}/api/refine`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${access.token}`,
+    const res = await fetchWithClientTimeout(
+      `${baseUrl}/api/refine`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${access.token}`,
+        },
+        body: JSON.stringify(req),
       },
-      body: JSON.stringify(req),
-    });
+      32000
+    );
 
     if (res.status === 401) {
       clearAiAccessState();
@@ -297,10 +316,18 @@ export async function refineSingleUraianWithFallback(
         provider: data.provider,
       };
     }
+
+    console.warn(
+      '[Laper AI] Fallback ke preset:',
+      `HTTP ${res.status}${data.code ? ` (${data.code})` : ''}${data.message ? ` - ${data.message}` : ''}`
+    );
   } catch (err) {
     if (err instanceof AiAuthRequiredError) throw err;
     if (err instanceof Error && err.message.includes('poin singkat')) throw err;
-    // Kegagalan jaringan / timeout / 503 jatuh ke fallback preset di bawah
+    console.warn(
+      '[Laper AI] Fallback ke preset:',
+      err instanceof Error ? err.message : 'Koneksi ke AI Worker gagal atau timeout'
+    );
   }
 
   const fb = pickSmartPresetFallback(req.points, req.activityName, req.variationSeed || 0);
@@ -342,14 +369,18 @@ export async function refineBatchUraianWithFallback(
   const baseUrl = resolveAiWorkerUrl();
   if (baseUrl) {
     try {
-      const res = await fetch(`${baseUrl}/api/refine-batch`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${access.token}`,
+      const res = await fetchWithClientTimeout(
+        `${baseUrl}/api/refine-batch`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${access.token}`,
+          },
+          body: JSON.stringify({ items }),
         },
-        body: JSON.stringify({ items }),
-      });
+        48000
+      );
 
       if (res.status === 401) {
         clearAiAccessState();
@@ -361,6 +392,8 @@ export async function refineBatchUraianWithFallback(
         ok?: boolean;
         results?: Array<{ id: string; uraian: string; wordCount?: number }>;
         provider?: string;
+        code?: string;
+        message?: string;
       };
 
       if (res.ok && data.ok && Array.isArray(data.results) && data.results.length === items.length) {
@@ -374,9 +407,20 @@ export async function refineBatchUraianWithFallback(
           provider: data.provider,
         };
       }
+
+      console.warn(
+        '[Laper AI] Fallback batch ke preset:',
+        `HTTP ${res.status}${data.code ? ` (${data.code})` : ''}${data.message ? ` - ${data.message}` : ''}`
+      );
     } catch (err) {
       if (err instanceof AiAuthRequiredError) throw err;
+      console.warn(
+        '[Laper AI] Fallback batch ke preset:',
+        err instanceof Error ? err.message : 'Koneksi ke AI Worker gagal atau timeout'
+      );
     }
+  } else {
+    console.warn('[Laper AI] Fallback batch ke preset: alamat AI Worker belum dikonfigurasi.');
   }
 
   // Fallback semua item ke variasi preset relevan dengan offset berbeda agar tidak kembar
