@@ -351,16 +351,35 @@ export function VisitDrawer({
                     )}
                   </span>
                 </div>
-                {item.stampEnabled !== false && (
-                  <button
-                    type="button"
-                    className="btn-secondary btn-sm"
-                    onClick={onOpenStampSettings}
-                  >
-                    <Settings2 size={14} aria-hidden="true" />
-                    <span>Atur tampilan</span>
-                  </button>
-                )}
+                <div className="drawer-style-actions">
+                  <div className="drawer-style-switch-wrap">
+                    <label htmlFor={`photo-tab-stamp-switch-${uid}`} className="drawer-style-switch-label">
+                      Photostamp
+                    </label>
+                    <button
+                      id={`photo-tab-stamp-switch-${uid}`}
+                      type="button"
+                      role="switch"
+                      aria-label="Tambah photostamp untuk kunjungan ini"
+                      aria-checked={item.stampEnabled !== false}
+                      disabled={busy}
+                      className="switch-control"
+                      onClick={() => onUpdate({ stampEnabled: item.stampEnabled === false }, true)}
+                    >
+                      <span className="switch-thumb" aria-hidden="true" />
+                    </button>
+                  </div>
+                  {item.stampEnabled !== false && (
+                    <button
+                      type="button"
+                      className="btn-secondary btn-sm"
+                      onClick={onOpenStampSettings}
+                    >
+                      <Settings2 size={14} aria-hidden="true" />
+                      <span>Atur tampilan</span>
+                    </button>
+                  )}
+                </div>
               </div>
 
               <button

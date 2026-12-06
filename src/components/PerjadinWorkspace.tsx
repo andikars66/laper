@@ -1711,22 +1711,7 @@ export function PerjadinWorkspace({
         stampSummary={
           globalStampEnabled
             ? `${activeStyleDef.name} · ${activeStampPresetName}`
-            : 'Nonaktif · Semua laporan pakai foto asli'
-        }
-        globalStampEnabled={globalStampEnabled}
-        onToggleGlobalStampEnabled={
-          onToggleGlobalStampEnabled
-            ? () => {
-                const next = !globalStampEnabled;
-                void onToggleGlobalStampEnabled(next);
-                setMessage(
-                  next
-                    ? 'Photostamp diaktifkan untuk seluruh laporan.'
-                    : 'Photostamp dinonaktifkan untuk seluruh laporan.',
-                  next ? 'success' : 'warning'
-                );
-              }
-            : undefined
+            : 'Nonaktif · Semua pakai foto asli'
         }
         onOpenAiAccess={() => promptAiAccess('manual')}
         aiAccessActive={Boolean(aiAccess)}
@@ -2278,14 +2263,33 @@ export function PerjadinWorkspace({
         isOpen={stampSettingsOpen}
         onClose={() => setStampSettingsOpen(false)}
         currentConfig={active ? buildStampConfig(active) : globalStampConfig}
+        globalStampEnabled={globalStampEnabled}
         activeItem={active}
         onSave={(settings) => {
           onUpdateGlobalStampConfig?.(settings);
+          const globalChanged = settings.stampEnabled !== globalStampEnabled;
+          if (globalChanged) {
+            void onToggleGlobalStampEnabled?.(settings.stampEnabled);
+          }
+
+          if (!settings.stampEnabled) {
+            setMessage(
+              'Photostamp dinonaktifkan untuk seluruh laporan. Kunjungan tertentu tetap bisa diberi stempel lewat Pratinjau.',
+              'warning'
+            );
+            return;
+          }
+
           const pName =
             STAMP_THEME_PRESETS.find((p) => p.id === settings.themePreset)?.name || 'Kustom';
           const sName =
             STAMP_STYLES.find((s) => s.id === settings.stampStyle)?.name || 'Stempel';
-          setMessage(`Gaya photostamp disimpan: ${sName} (${pName}).`, 'success');
+          setMessage(
+            globalChanged
+              ? `Photostamp diaktifkan untuk seluruh laporan: ${sName} (${pName}).`
+              : `Gaya photostamp disimpan: ${sName} (${pName}).`,
+            'success'
+          );
         }}
       />
 

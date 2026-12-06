@@ -7,7 +7,6 @@ import {
   SlidersHorizontal,
   Snowflake,
   Sparkles,
-  Stamp,
   Sun,
   UserCheck,
   AlertCircle,
@@ -26,8 +25,6 @@ interface AppHeaderProps {
   onToggleProfile: (open: boolean) => void;
   onOpenStampSettings: () => void;
   stampSummary?: string;
-  globalStampEnabled?: boolean;
-  onToggleGlobalStampEnabled?: () => void;
   onOpenAiAccess?: () => void;
   aiAccessActive?: boolean;
   onOpenShortcuts?: () => void;
@@ -55,8 +52,6 @@ export function AppHeader({
   onToggleProfile,
   onOpenStampSettings,
   stampSummary,
-  globalStampEnabled = true,
-  onToggleGlobalStampEnabled,
   onOpenAiAccess,
   aiAccessActive = false,
   onOpenShortcuts,
@@ -261,38 +256,6 @@ export function AppHeader({
                   </span>
                   <ChevronRight size={16} className="settings-item-chevron" aria-hidden="true" />
                 </button>
-
-                {onToggleGlobalStampEnabled && (
-                  <div className="settings-switch-row">
-                    <div className="settings-switch-left">
-                      <span
-                        className={`settings-item-icon ${globalStampEnabled ? 'is-ai-active' : ''}`}
-                        aria-hidden="true"
-                      >
-                        <Stamp size={16} />
-                      </span>
-                      <label htmlFor="header-stamp-switch" className="settings-item-copy">
-                        <strong>Photostamp seluruh laporan</strong>
-                        <span>
-                          {globalStampEnabled
-                            ? 'Aktif · Semua laporan diberi stempel'
-                            : 'Nonaktif · Semua laporan pakai foto asli'}
-                        </span>
-                      </label>
-                    </div>
-                    <button
-                      id="header-stamp-switch"
-                      type="button"
-                      role="switch"
-                      aria-checked={globalStampEnabled}
-                      aria-label="Photostamp seluruh laporan"
-                      className="switch-control"
-                      onClick={onToggleGlobalStampEnabled}
-                    >
-                      <span className="switch-thumb" />
-                    </button>
-                  </div>
-                )}
 
                 <div className="settings-switch-row">
                   <div className="settings-switch-left">

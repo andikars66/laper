@@ -22,7 +22,9 @@ interface Props {
   isOpen: boolean;
   onClose: () => void;
   currentConfig: StampConfig;
+  globalStampEnabled?: boolean;
   onSave: (settings: {
+    stampEnabled: boolean;
     stampStyle: StampStyleId;
     colorTheme: StampColorThemeId;
     fontFamily: StampFontFamilyId;
@@ -172,11 +174,13 @@ export function PhotostampSettingsModal({
   isOpen,
   onClose,
   currentConfig,
+  globalStampEnabled = true,
   onSave,
   activeItem,
 }: Props) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
 
+  const [stampEnabled, setStampEnabled] = useState<boolean>(globalStampEnabled);
   const [styleId, setStyleId] = useState<StampStyleId>(
     currentConfig.stampStyle || DEFAULT_STAMP_SETTINGS.stampStyle
   );
@@ -245,6 +249,7 @@ export function PhotostampSettingsModal({
   // Sync state when opened
   useEffect(() => {
     if (isOpen) {
+      setStampEnabled(globalStampEnabled);
       setStyleId(currentConfig.stampStyle || DEFAULT_STAMP_SETTINGS.stampStyle);
       setColorTheme(currentConfig.colorTheme || DEFAULT_STAMP_SETTINGS.colorTheme);
       setFontFamily(currentConfig.fontFamily || DEFAULT_STAMP_SETTINGS.fontFamily);
@@ -255,7 +260,7 @@ export function PhotostampSettingsModal({
       setScrimOpacity(currentConfig.scrimOpacity || DEFAULT_STAMP_SETTINGS.scrimOpacity);
       setShowMiniMap(currentConfig.showMiniMap !== false);
     }
-  }, [isOpen, currentConfig]);
+  }, [isOpen, currentConfig, globalStampEnabled]);
 
   // Decode active item bitmap if available
   useEffect(() => {
@@ -346,15 +351,19 @@ export function PhotostampSettingsModal({
       const imgH = activeBitmap.bitmap.height;
       canvas.width = imgW;
       canvas.height = imgH;
-      renderStampedCanvas(
-        canvas,
-        activeBitmap.bitmap,
-        previewConfig,
-        sampleRegionInfo,
-        previewFeature,
-        imgW,
-        imgH
-      );
+      if (!stampEnabled) {
+        ctx.drawImage(activeBitmap.bitmap, 0, 0, imgW, imgH);
+      } else {
+        renderStampedCanvas(
+          canvas,
+          activeBitmap.bitmap,
+          previewConfig,
+          sampleRegionInfo,
+          previewFeature,
+          imgW,
+          imgH
+        );
+      }
     } else {
       const baseCanvas = document.createElement('canvas');
       baseCanvas.width = sampleWidth;
@@ -364,19 +373,24 @@ export function PhotostampSettingsModal({
 
       canvas.width = sampleWidth;
       canvas.height = sampleHeight;
-      renderStampedCanvas(
-        canvas,
-        baseCanvas,
-        previewConfig,
-        sampleRegionInfo,
-        previewFeature,
-        sampleWidth,
-        sampleHeight
-      );
+      if (!stampEnabled) {
+        ctx.drawImage(baseCanvas, 0, 0, sampleWidth, sampleHeight);
+      } else {
+        renderStampedCanvas(
+          canvas,
+          baseCanvas,
+          previewConfig,
+          sampleRegionInfo,
+          previewFeature,
+          sampleWidth,
+          sampleHeight
+        );
+      }
       baseCanvas.width = baseCanvas.height = 0;
     }
   }, [
     isOpen,
+    stampEnabled,
     styleId,
     colorTheme,
     fontFamily,
@@ -402,6 +416,7 @@ export function PhotostampSettingsModal({
   };
 
   const handleReset = () => {
+    setStampEnabled(DEFAULT_STAMP_SETTINGS.stampEnabled);
     setStyleId(DEFAULT_STAMP_SETTINGS.stampStyle);
     setColorTheme(DEFAULT_STAMP_SETTINGS.colorTheme);
     setFontFamily(DEFAULT_STAMP_SETTINGS.fontFamily);
@@ -415,6 +430,7 @@ export function PhotostampSettingsModal({
 
   const handleSave = () => {
     onSave({
+      stampEnabled,
       stampStyle: styleId,
       colorTheme,
       fontFamily,
@@ -458,6 +474,32 @@ export function PhotostampSettingsModal({
         <div className="stamp-settings-body">
           {/* Left Column: Clean, compact form controls */}
           <section className="stamp-settings-controls" aria-label="Pengaturan tampilan stempel">
+            {/* Global Photostamp Switch */}
+            <div className="stamp-global-toggle-card">
+              <div className="stamp-global-toggle-copy">
+                <label htmlFor="modal-global-stamp-switch">
+                  Aktifkan photostamp untuk semua laporan
+                </label>
+                <p>
+                  {stampEnabled
+                    ? 'Stempel otomatis aktif. Kunjungan tertentu tetap bisa dimatikan di Pratinjau.'
+                    : 'Semua laporan pakai foto asli. Kunjungan tertentu tetap bisa diberi stempel lewat Pratinjau.'}
+                </p>
+              </div>
+              <button
+                id="modal-global-stamp-switch"
+                type="button"
+                role="switch"
+                aria-checked={stampEnabled}
+                aria-label="Aktifkan photostamp untuk semua laporan"
+                className="switch-control"
+                onClick={() => setStampEnabled((prev) => !prev)}
+              >
+                <span className="switch-thumb" />
+              </button>
+            </div>
+
+            <div className={`stamp-style-fields ${!stampEnabled ? 'is-muted' : ''}`}>
             {/* 1. Paket Cepat */}
             <div className="stamp-field-block">
               <span className="stamp-field-label">Paket cepat</span>
@@ -618,6 +660,7 @@ export function PhotostampSettingsModal({
                 </div>
               </div>
             </div>
+            </div>
           </section>
 
           {/* Right Column: Live Preview */}
@@ -636,8 +679,11 @@ export function PhotostampSettingsModal({
             </div>
 
             <small className="stamp-preview-summary">
-              {selectedDef.name} · {activeColorLabel} · {activeIconLabel} ·{' '}
-              {POSITION_OPTIONS.find((p) => p.id === position)?.label}
+              {!stampEnabled
+                ? 'Mode foto asli (tanpa photostamp)'
+                : `${selectedDef.name} · ${activeColorLabel} · ${activeIconLabel} · ${
+                    POSITION_OPTIONS.find((p) => p.id === position)?.label
+                  }`}
             </small>
           </section>
         </div>
