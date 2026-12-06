@@ -3058,32 +3058,43 @@ dialog.stamp-settings-dialog {
   border: 0;
   padding: 0;
   background: transparent;
-  max-width: 880px;
-  width: calc(100vw - 32px);
+  width: min(880px, calc(100% - 32px));
+  max-width: calc(100% - 32px);
   max-height: 90vh;
+  max-height: 90dvh;
   margin: auto;
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-xl);
+  overflow: hidden;
   color: var(--text-primary);
 }
 
 dialog.stamp-settings-dialog[open] {
-  display: block;
+  display: flex;
+  flex-direction: column;
 }
 
 .stamp-settings-modal {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 100%;
   background: var(--bg-surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-xl);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  max-height: 90vh;
 }
 
 .stamp-settings-header {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   padding: 16px 24px;
   border-bottom: 1px solid var(--border-subtle);
 }
@@ -3093,9 +3104,11 @@ dialog.stamp-settings-dialog[open] {
   font-weight: 700;
   color: var(--text-primary);
   margin: 0;
+  min-width: 0;
 }
 
 .stamp-settings-close {
+  flex: none;
   padding: 6px 12px;
   min-height: 32px;
   border-radius: 8px;
@@ -3112,11 +3125,15 @@ dialog.stamp-settings-dialog[open] {
 }
 
 .stamp-settings-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
   gap: 24px;
   padding: 20px 24px;
   overflow-y: auto;
+  overflow-x: hidden;
   align-items: stretch;
 }
 
@@ -3124,6 +3141,7 @@ dialog.stamp-settings-dialog[open] {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
 }
 
 .stamp-global-toggle-card {
@@ -3162,6 +3180,7 @@ dialog.stamp-settings-dialog[open] {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
   transition: opacity var(--dur-fast) ease;
 }
 
@@ -3174,6 +3193,13 @@ dialog.stamp-settings-dialog[open] {
   flex-direction: column;
   gap: 6px;
   margin: 0;
+  min-width: 0;
+}
+
+.stamp-field-block select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .stamp-field-label {
@@ -3184,7 +3210,7 @@ dialog.stamp-settings-dialog[open] {
 
 .stamp-preset-list {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -3201,6 +3227,8 @@ dialog.stamp-settings-dialog[open] {
   font-weight: 500;
   text-align: left;
   min-height: 38px;
+  min-width: 0;
+  width: 100%;
   cursor: pointer;
 }
 
@@ -3231,29 +3259,30 @@ dialog.stamp-settings-dialog[open] {
 
 .stamp-select-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
 .stamp-segment-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
 }
 
 .stamp-pair-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
 .stamp-segment-row {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
 
 .stamp-segment-btn {
+  min-width: 0;
   font-size: 12px;
   padding: 6px 8px;
   min-height: 34px;
@@ -3281,6 +3310,7 @@ dialog.stamp-settings-dialog[open] {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
   background: var(--bg-subtle);
   padding: 16px;
   border-radius: var(--radius-md);
@@ -3292,6 +3322,7 @@ dialog.stamp-settings-dialog[open] {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
 }
 
 .stamp-preview-header span {
@@ -3311,8 +3342,11 @@ dialog.stamp-settings-dialog[open] {
 
 .stamp-preview-canvas-wrap {
   flex: 1;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  max-width: 100%;
   background: var(--bg-a4-stage);
   border-radius: 8px;
   overflow: hidden;
@@ -3338,6 +3372,8 @@ dialog.stamp-settings-dialog[open] {
 }
 
 .stamp-settings-footer {
+  flex: none;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3574,7 +3610,21 @@ dialog.stamp-settings-dialog[open] {
   }
 
   .stamp-settings-body {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 16px 20px;
+  }
+
+  .stamp-settings-preview {
+    order: -1;
+  }
+
+  .stamp-preview-canvas-wrap {
+    min-height: 180px;
+  }
+
+  .stamp-preview-canvas {
+    max-height: 240px;
   }
 }
 
@@ -4000,6 +4050,121 @@ dialog.stamp-settings-dialog[open] {
     left: 12px;
     bottom: 76px;
     max-width: none;
+  }
+
+  dialog.stamp-settings-dialog {
+    width: calc(100% - 16px);
+    max-width: calc(100% - 16px);
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+    border-radius: var(--radius-lg);
+  }
+
+  .stamp-settings-modal {
+    border-radius: var(--radius-lg);
+  }
+
+  .stamp-settings-header {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  .stamp-settings-header h2 {
+    font-size: 15px;
+  }
+
+  .stamp-settings-close {
+    min-height: 36px;
+  }
+
+  .stamp-settings-body {
+    padding: 12px 14px;
+    gap: 14px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .stamp-settings-preview {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .stamp-preview-header small {
+    max-width: 55%;
+  }
+
+  .stamp-preview-canvas-wrap {
+    min-height: 148px;
+    padding: 8px;
+  }
+
+  .stamp-preview-canvas {
+    max-height: min(28dvh, 200px);
+  }
+
+  .stamp-preview-summary {
+    font-size: 11.5px;
+  }
+
+  .stamp-global-toggle-card {
+    align-items: flex-start;
+    padding: 10px 12px;
+    gap: 10px;
+  }
+
+  .stamp-preset-item {
+    padding: 8px 10px;
+    font-size: 12.5px;
+    min-height: 40px;
+  }
+
+  .stamp-select-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .stamp-segment-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .stamp-pair-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .stamp-segment-row {
+    gap: 8px;
+  }
+
+  .stamp-segment-btn {
+    min-height: 40px;
+    padding: 8px 6px;
+    font-size: 12.5px;
+  }
+
+  .stamp-settings-footer {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+    gap: 8px;
+  }
+
+  .stamp-footer-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+
+  .stamp-settings-footer button {
+    min-height: 42px;
+    width: 100%;
+  }
+
+  .stamp-btn-reset {
+    min-height: 36px;
+    background: transparent;
+    border-color: var(--border-subtle);
   }
 }
 
@@ -4889,6 +5054,12 @@ dialog.stamp-settings-dialog[open] {
 @media (max-width: 375px) {
   .profile-pill {
     max-width: 148px;
+  }
+}
+
+@media (max-width: 360px) {
+  .stamp-preset-list {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
